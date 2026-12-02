@@ -1,5 +1,5 @@
 [package]
-name = "hearth-core"
+name = "terminute-core"
 description = "Vault, host model, and import/export. No UI, no network."
 version.workspace = true
 edition.workspace = true

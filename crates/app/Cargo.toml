@@ -1,5 +1,5 @@
 [package]
-name = "hearth-app"
+name = "terminute-app"
 description = "Tauri backend: IPC commands and capabilities."
 version.workspace = true
 edition.workspace = true
@@ -10,9 +10,10 @@ repository.workspace = true
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
-# Path deps on hearth-core / hearth-ssh / hearth-theme are added as the backend
-# wires each one in (russh in a later spike step, vault/theme in Phase 2/3).
+# terminute-core / terminute-theme join as the vault and theming land (Phase 2/3).
 [dependencies]
+terminute-ssh = { path = "../ssh" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync", "macros"] }

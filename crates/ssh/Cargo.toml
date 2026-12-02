@@ -1,5 +1,5 @@
 [package]
-name = "hearth-ssh"
+name = "terminute-ssh"
 description = "russh wrapper: sessions, SFTP, port forwarding, known-hosts."
 version.workspace = true
 edition.workspace = true
@@ -8,3 +8,8 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+# ring backend instead of the default aws-lc-rs: no NASM/cmake toolchain needed
+# to build on Windows. Revisit if a FIPS-validated backend is ever required.
+russh = { version = "0.65", default-features = false, features = ["ring", "flate2", "rsa"] }
+tokio = { version = "1", features = ["rt", "macros", "sync", "net", "io-util", "time"] }
+thiserror = "2"

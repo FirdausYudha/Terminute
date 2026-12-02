@@ -1,7 +1,4 @@
-# Hearth
-
-> **Working codename.** `Hearth` is a placeholder; rename is a find/replace
-> across the `hearth-*` crate names.
+# Terminute
 
 A personal SSH client for **Windows and Linux** with a familiar workflow —
 host sidebar, tabbed sessions, SFTP, snippets — plus the things this project
@@ -9,6 +6,7 @@ was built for: **custom backgrounds (PNG/JPEG/GIF), fully custom colors and
 fonts, and plain-file export of your saved hosts.**
 
 The core is **Rust**; the UI is a web frontend inside **[Tauri 2](https://tauri.app)**.
+Crate names are `terminute-*`.
 
 Built from scratch — not a patched or reverse-engineered Termius. An original
 app survives Termius updates and stays auditable. Clean-room notes:
@@ -16,9 +14,9 @@ app survives Termius updates and stays auditable. Clean-room notes:
 
 ## Status
 
-**Phase 0 — Foundations.** Repository skeleton, CI, supply-chain checks,
-threat model, and design notes. No application code yet; the Tauri + russh +
-xterm.js spike is Phase 1. See the roadmap below and
+**Phase 1 — Spike.** Tauri shell, xterm.js terminal over a configurable
+background layer, and an SSH connection (`russh`) with password + key auth,
+PTY shell, and host-key trust-on-first-use. See
 [docs/progress.md](docs/progress.md).
 
 ## Planned scope (v1)
@@ -48,22 +46,23 @@ crates/
   ssh/     russh wrapper: sessions, SFTP, forwarding, known-hosts
   theme/   theme schema, validation, defaults
   app/     Tauri backend: commands and capabilities
-ui/        web frontend (TypeScript, xterm.js) — Phase 1
+ui/        web frontend (TypeScript, xterm.js)
 themes/    bundled example themes (JSON) — Phase 3
 docs/      design notes, threat model, progress log
 ```
 
 ## Build
 
-Requires a stable Rust toolchain ([rustup](https://rustup.rs)).
+Requires a stable Rust toolchain ([rustup](https://rustup.rs)) and, on Windows,
+the MSVC C++ build tools.
 
 ```sh
 cargo build --workspace
 cargo test --workspace
 ```
 
-The web UI and Tauri shell arrive in Phase 1; build instructions for them land
-with that code.
+The web UI is plain static files in `ui/dist` for now; a bundler (Svelte/Vite)
+arrives as the UI grows.
 
 ## Roadmap
 

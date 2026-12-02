@@ -11,11 +11,11 @@ decompiled, traced, pixel-matched, or copied from Termius — no code, assets,
 strings, CSS, icons, color palettes, or wording. Wireframes and specs are
 original.
 
-## Working name
+## Name
 
-- **Working codename:** `Hearth` (crates `hearth-*`). Rename is a find/replace.
+- **Terminute** (crates `terminute-*`).
 - Private project, so no trademark search is needed. If this is ever published,
-  run one first and avoid names close to `Termius`.
+  run one first (note the `Term-` prefix echoes `Termius`).
 
 ## Asset provenance
 
@@ -50,7 +50,26 @@ Similar in workflow, distinct in identity:
 | Text | Standard terms: Host, Group, Snippet, Port Forwarding, SFTP | Copied labels, onboarding/marketing copy, error messages |
 | Branding | A descriptive tagline | The name Termius or similar/confusing names |
 
+## Background controls (planned)
+
+The custom background is a headline feature. Target controls (the terminal area
+and the workspace each get their own, independent):
+
+- **Image**: PNG, JPEG, animated GIF; loaded from a local path (copied into the
+  app data folder, never fetched from a URL).
+- **Fit / positioning**: cover, contain, tile; alignment (center, top-left, …)
+  and scale.
+- **Dim** (opacity) and **blur**.
+- **Vignette**: edge darkening for text readability.
+- **Tint overlay**: a color wash with adjustable strength.
+- Guardrails: size warning for large files, GIF pause when unfocused / on
+  battery saver, one-click "background off".
+
+Spike status: image + dim (opacity) + blur are wired from `config.json`.
+Vignette, fit/positioning, and tint are not built yet.
+
 ## Open decisions (carried from the project plan)
+
 
 - Frontend framework: Svelte (default) or switch.
 - Vault format: single encrypted file (default) or encrypted SQLite.

@@ -8,8 +8,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
 
 ### Added — Phase 0 (Foundations)
 
-- Cargo workspace with stub crates: `hearth-core`, `hearth-ssh`, `hearth-theme`,
-  `hearth-app`.
+- Cargo workspace with stub crates: `terminute-core`, `terminute-ssh`,
+  `terminute-theme`, `terminute-app`.
 - Licensing: dual MIT / Apache-2.0.
 - Docs: `README`, `SECURITY` (threat model), this changelog.
 - CI (build + test on Windows and Linux, `rustfmt`, `clippy`, `cargo deny`,

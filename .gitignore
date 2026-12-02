@@ -22,6 +22,3 @@
 *.pem
 *.vault
 known_hosts
-
-# Throwaway keys for the local test SSH server
-/docker/test-keys/

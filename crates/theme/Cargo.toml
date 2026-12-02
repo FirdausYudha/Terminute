@@ -1,5 +1,5 @@
 [package]
-name = "hearth-theme"
+name = "terminute-theme"
 description = "Theme schema, validation, and defaults."
 version.workspace = true
 edition.workspace = true

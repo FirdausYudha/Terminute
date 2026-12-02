@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hearth",
+  "productName": "Terminute",
   "version": "0.0.0",
-  "identifier": "dev.hearth.desktop",
+  "identifier": "dev.terminute.desktop",
   "build": {
     "frontendDist": "../../ui/dist"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Hearth",
+        "title": "Terminute",
         "width": 1000,
         "height": 700
       }

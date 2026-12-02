@@ -3,24 +3,53 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Hearth</title>
+    <title>Terminute</title>
     <link rel="stylesheet" href="./vendor/xterm.css" />
     <style>
-      html, body { height: 100%; margin: 0; background: #15151b; overflow: hidden; }
-      /* Background layer sits behind the terminal; opacity + blur come from config.json */
-      #bg {
-        position: fixed; inset: 0; z-index: 0; pointer-events: none;
-        background-size: cover; background-position: center;
-      }
-      #terminal { position: fixed; inset: 0; z-index: 1; padding: 8px; box-sizing: border-box; }
+      :root { --fg: #e8e8ea; --accent: #6c5ce7; }
+      html, body { height: 100%; margin: 0; background: #15151b; color: var(--fg); overflow: hidden; font: 13px system-ui, sans-serif; }
+      #bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background-size: cover; background-position: center; }
+      #bar { position: fixed; top: 0; left: 0; right: 0; height: 42px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 0 10px; box-sizing: border-box; background: rgba(28,28,38,.82); backdrop-filter: blur(6px); }
+      #bar input { background: #0e0e14; border: 1px solid #333; color: var(--fg); border-radius: 5px; padding: 5px 7px; font: 12px system-ui; }
+      .host { width: 120px; } .port { width: 56px; } .user { width: 90px; } .pass { width: 130px; }
+      #bar button { background: var(--accent); border: 0; color: #fff; border-radius: 5px; padding: 6px 12px; cursor: pointer; font: 12px system-ui; }
+      #status { margin-left: auto; opacity: .8; }
+      #terminal { position: fixed; top: 42px; left: 0; right: 0; bottom: 0; z-index: 1; padding: 8px; box-sizing: border-box; }
       .xterm { height: 100%; }
       /* Let the background layer show through the terminal. */
       .xterm, .xterm-viewport, .xterm-screen { background-color: transparent !important; }
+      #modal { position: fixed; inset: 0; z-index: 5; display: none; place-items: center; background: rgba(0,0,0,.55); }
+      #modal.show { display: grid; }
+      .card { background: #1c1c26; border: 1px solid #333; border-radius: 10px; padding: 18px 20px; max-width: 460px; }
+      .card h3 { margin: 0 0 8px; }
+      .card code { word-break: break-all; background: #0e0e14; padding: 2px 5px; border-radius: 4px; }
+      .card .row { margin-top: 14px; display: flex; gap: 8px; justify-content: flex-end; }
+      .card button { border: 0; border-radius: 5px; padding: 7px 14px; cursor: pointer; }
+      .card .ok { background: var(--accent); color: #fff; } .card .no { background: #333; color: var(--fg); }
     </style>
   </head>
   <body>
     <div id="bg"></div>
+    <div id="bar">
+      <input class="host" id="host" placeholder="host / IP" />
+      <input class="port" id="port" value="22" />
+      <input class="user" id="user" placeholder="user" />
+      <input class="pass" id="pass" type="password" placeholder="password" />
+      <button id="connect">Connect</button>
+      <span id="status">idle</span>
+    </div>
     <div id="terminal"></div>
+    <div id="modal">
+      <div class="card">
+        <h3>Unknown host key</h3>
+        <p>Trust this server's fingerprint on first use (TOFU)?</p>
+        <code id="fp"></code>
+        <div class="row">
+          <button class="no" id="hk-reject">Reject</button>
+          <button class="ok" id="hk-accept">Trust</button>
+        </div>
+      </div>
+    </div>
     <script type="module" src="./app.js"></script>
   </body>
 </html>

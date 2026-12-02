@@ -3,6 +3,16 @@
 Short notes per phase: what was built, what was tested, what is uncertain, and
 the next decision. Newest first.
 
+## Named Terminute, SSH verified, Docker dropped (2026-12-03)
+
+- Project named **Terminute** (crates `hearth-*` → `terminute-*`).
+- SSH core verified: `terminute-ssh` connected to a real sshd (password auth,
+  PTY shell, output stream) — integration test passed.
+- Tauri app builds with the SSH commands + host-key TOFU wired in.
+- **Dropped the Docker test server** (not wanted) — the app needs no Docker. The
+  integration test is now env-configured (`TERMINUTE_TEST_HOST/PORT/USER/PASS`)
+  against any real server, and skips when unset. Connect from the app's bar.
+
 ## Phase 1 — Spike (started, 2026-12-03)
 
 **Built**
@@ -16,7 +26,7 @@ the next decision. Newest first.
 - Rust **1.100.1** installed via winget (`stable-x86_64-pc-windows-msvc`).
 - Verified: `cargo build --workspace` compiles clean (the crates are pure libs,
   so no system linker is needed yet). Dropped unused path deps from
-  `hearth-app` — they return in Phase 1 when it wires the other crates.
+  `terminute-app` — they return in Phase 1 when it wires the other crates.
 - `node`/`npm` and `docker` present.
 - **Still needed:** VS 2022 C++ Build Tools (VCTools) — Tauri's final binary
   needs the MSVC linker. Docker Desktop must be started to run the test server.
@@ -45,8 +55,8 @@ option.
 **Built**
 
 - Cargo workspace (`resolver = "2"`, `members = ["crates/*"]`) with four stub
-  crates, each `#![forbid(unsafe_code)]`: `hearth-core`, `hearth-ssh`,
-  `hearth-theme`, `hearth-app`.
+  crates, each `#![forbid(unsafe_code)]`: `terminute-core`, `terminute-ssh`,
+  `terminute-theme`, `terminute-app`.
 - Dual MIT / Apache-2.0 licensing.
 - Governance: `README`, `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY` (baseline
   + threat model), `CHANGELOG`.
@@ -70,7 +80,7 @@ option.
   a Phase 5 hardening step.
 - CodeQL and issue/PR templates deferred: CodeQL until `ui/` has frontend code
   (Phase 1), templates to Phase 6 per the roadmap.
-- `repository` URL in `Cargo.toml` is a placeholder (`OWNER/hearth`).
+- `repository` URL in `Cargo.toml` is a placeholder (`OWNER/terminute`).
 
 **Next decision**
 

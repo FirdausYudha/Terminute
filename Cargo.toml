@@ -8,4 +8,4 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["Deus"]
 # TODO (Phase 0): set the real repo URL once the name/trademark check is done.
-repository = "https://github.com/OWNER/hearth"
+repository = "https://github.com/OWNER/terminute"
