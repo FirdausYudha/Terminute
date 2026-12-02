@@ -1,0 +1,13 @@
+[package]
+name = "hearth-app"
+description = "Tauri backend: IPC commands and capabilities."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+hearth-core = { path = "../core" }
+hearth-ssh = { path = "../ssh" }
+hearth-theme = { path = "../theme" }

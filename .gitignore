@@ -1,0 +1,20 @@
+# Rust
+/target
+**/*.rs.bk
+
+# Web frontend (added in Phase 1)
+/ui/node_modules
+/ui/dist
+/ui/.svelte-kit
+
+# Local env / editor
+.env
+.DS_Store
+.idea/
+.vscode/
+
+# Secrets & user data — NEVER commit (see CONTRIBUTING.md)
+*.key
+*.pem
+*.vault
+known_hosts
