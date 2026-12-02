@@ -1,19 +1,18 @@
 # Hearth
 
-> **Working codename — not final.** `Hearth` is a placeholder pending a
-> trademark search (see [docs/design-notes.md](docs/design-notes.md)). Rename
-> is a find/replace across `hearth-*` crate names before the first release.
+> **Working codename.** `Hearth` is a placeholder; rename is a find/replace
+> across the `hearth-*` crate names.
 
-An open-source SSH client for **Windows and Linux** with a familiar workflow —
+A personal SSH client for **Windows and Linux** with a familiar workflow —
 host sidebar, tabbed sessions, SFTP, snippets — plus the things this project
 was built for: **custom backgrounds (PNG/JPEG/GIF), fully custom colors and
 fonts, and plain-file export of your saved hosts.**
 
 The core is **Rust**; the UI is a web frontend inside **[Tauri 2](https://tauri.app)**.
 
-> **Not affiliated with, endorsed by, or derived from Termius.** This is an
-> original, clean-room project. No Termius code, assets, strings, icons, or
-> styling are used. See [docs/design-notes.md](docs/design-notes.md).
+Built from scratch — not a patched or reverse-engineered Termius. An original
+app survives Termius updates and stays auditable. Clean-room notes:
+[docs/design-notes.md](docs/design-notes.md).
 
 ## Status
 
@@ -76,13 +75,9 @@ with that code.
 | 3 | Theming and export (the reason this project exists) |
 | 4 | Tools: tabs/splits, SFTP, port forwarding, snippets, command palette |
 | 5 | Hardening and packaging (installers, fuzzing, a11y, performance) |
-| 6 | Public release |
+| 6 | Packaging: installers (MSI/NSIS, AppImage, deb) for personal use |
 
 ## License
 
-Dual-licensed under either of [MIT](LICENSE-MIT) or
-[Apache-2.0](LICENSE-APACHE) at your option.
-
-Unless you explicitly state otherwise, any contribution you intentionally
-submit for inclusion in the work shall be dual-licensed as above, without any
-additional terms or conditions.
+Dual-licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE)
+at your option — kept to leave open-sourcing this later as an option.

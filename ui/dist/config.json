@@ -1,0 +1,11 @@
+{
+  "background": {
+    "image": "./assets/bg.png",
+    "opacity": 0.35,
+    "blur": 2
+  },
+  "terminal": {
+    "fontFamily": "JetBrains Mono, Consolas, monospace",
+    "fontSize": 14
+  }
+}

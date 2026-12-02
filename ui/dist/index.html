@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hearth</title>
+    <link rel="stylesheet" href="./vendor/xterm.css" />
+    <style>
+      html, body { height: 100%; margin: 0; background: #15151b; overflow: hidden; }
+      /* Background layer sits behind the terminal; opacity + blur come from config.json */
+      #bg {
+        position: fixed; inset: 0; z-index: 0; pointer-events: none;
+        background-size: cover; background-position: center;
+      }
+      #terminal { position: fixed; inset: 0; z-index: 1; padding: 8px; box-sizing: border-box; }
+      .xterm { height: 100%; }
+      /* Let the background layer show through the terminal. */
+      .xterm, .xterm-viewport, .xterm-screen { background-color: transparent !important; }
+    </style>
+  </head>
+  <body>
+    <div id="bg"></div>
+    <div id="terminal"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

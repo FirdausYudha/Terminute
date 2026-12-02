@@ -11,15 +11,11 @@ decompiled, traced, pixel-matched, or copied from Termius — no code, assets,
 strings, CSS, icons, color palettes, or wording. Wireframes and specs are
 original.
 
-## Working name and trademark
+## Working name
 
-- **Working codename:** `Hearth` (crates `hearth-*`). **Provisional.**
-- **Trademark check:** _not yet done._ Before the first public release, run a
-  trademark search for the final name (USPTO TESS, EUIPO, and a general web +
-  package-registry search for crates.io / npm / GitHub collisions). Record the
-  result here.
-- The name must not be `Termius`, a similar spelling, or a confusingly similar
-  mark. A descriptive tagline ("an SSH client") is fine.
+- **Working codename:** `Hearth` (crates `hearth-*`). Rename is a find/replace.
+- Private project, so no trademark search is needed. If this is ever published,
+  run one first and avoid names close to `Termius`.
 
 ## Asset provenance
 
@@ -56,8 +52,5 @@ Similar in workflow, distinct in identity:
 
 ## Open decisions (carried from the project plan)
 
-- Final project name (+ trademark result).
 - Frontend framework: Svelte (default) or switch.
 - Vault format: single encrypted file (default) or encrypted SQLite.
-- First public release: Windows + Linux together, or Linux first.
-- End-to-end encrypted sync after v1.0: yes/no.

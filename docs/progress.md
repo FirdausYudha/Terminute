@@ -3,6 +3,43 @@
 Short notes per phase: what was built, what was tested, what is uncertain, and
 the next decision. Newest first.
 
+## Phase 1 — Spike (started, 2026-12-03)
+
+**Built**
+
+- `docker/` — a local throwaway OpenSSH test server (`linuxserver/openssh-server`)
+  with password + public-key auth, bound to `127.0.0.1:2222`. This is the
+  server the spike connects to. Test keys are gitignored.
+
+**Toolchain**
+
+- Rust **1.100.1** installed via winget (`stable-x86_64-pc-windows-msvc`).
+- Verified: `cargo build --workspace` compiles clean (the crates are pure libs,
+  so no system linker is needed yet). Dropped unused path deps from
+  `hearth-app` — they return in Phase 1 when it wires the other crates.
+- `node`/`npm` and `docker` present.
+- **Still needed:** VS 2022 C++ Build Tools (VCTools) — Tauri's final binary
+  needs the MSVC linker. Docker Desktop must be started to run the test server.
+
+The spike code (Tauri window, `russh` connection, xterm.js terminal, background
+layer) is written only once the Build Tools are in, so each step can be built
+and verified rather than guessed.
+
+**Next decision**
+
+Install the prerequisites (Rust MSVC toolchain + VS 2022 C++ Build Tools,
+several GB) — by me via winget or by the owner — then build the spike. Nothing
+further written blind until the toolchain can compile it.
+
+## Update — scoped to private (2026-12-03)
+
+GitHub repo will be private/personal. Removed `CODE_OF_CONDUCT.md` and
+`CONTRIBUTING.md`, and trimmed public-distribution framing from `README`,
+`SECURITY`, and `docs/design-notes.md` (trademark search, vulnerability
+reporting, public-release phase). The clean-room / original-app approach is
+kept — still the right engineering call, and it leaves open-sourcing as an
+option.
+
 ## Phase 0 — Foundations (in progress, 2026-12-02)
 
 **Built**

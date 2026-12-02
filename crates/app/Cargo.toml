@@ -7,7 +7,12 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+# Path deps on hearth-core / hearth-ssh / hearth-theme are added as the backend
+# wires each one in (russh in a later spike step, vault/theme in Phase 2/3).
 [dependencies]
-hearth-core = { path = "../core" }
-hearth-ssh = { path = "../ssh" }
-hearth-theme = { path = "../theme" }
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

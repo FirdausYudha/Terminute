@@ -4,24 +4,9 @@ Security is a design feature of this project, not a later pass. Every item in
 the threat model below has a mitigation or a documented residual risk, and each
 mitigation is meant to carry a test or a CI check as the code lands.
 
-## Reporting a vulnerability
-
-**Do not open a public issue for security problems.**
-
-- Preferred: open a private [GitHub Security Advisory](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-  on this repository ("Security" tab → "Report a vulnerability").
-- Alternative: email the maintainer.
-
-> TODO (Phase 0): enable private vulnerability reporting on the repo and set a
-> dedicated security contact address before the first public release.
-
-We aim to acknowledge reports within a few days and will coordinate a fix and
-disclosure timeline with you.
-
-## Supported versions
-
-Pre-1.0: only the latest tagged release is supported. This table is updated at
-the first stable release.
+This is a private personal project, so there is no external vulnerability
+reporting process. The document below is a design reference for keeping the
+owner's secrets safe. (If this is ever published, add a reporting route here.)
 
 ## Security baseline
 

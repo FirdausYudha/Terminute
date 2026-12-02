@@ -11,8 +11,7 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
 - Cargo workspace with stub crates: `hearth-core`, `hearth-ssh`, `hearth-theme`,
   `hearth-app`.
 - Licensing: dual MIT / Apache-2.0.
-- Governance docs: `README`, `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY`
-  (with threat model), this changelog.
+- Docs: `README`, `SECURITY` (threat model), this changelog.
 - CI (build + test on Windows and Linux, `rustfmt`, `clippy`, `cargo deny`,
   `cargo audit`, secret scan), `deny.toml`, and Dependabot.
 - `docs/design-notes.md` (clean-room sources, working name) and
