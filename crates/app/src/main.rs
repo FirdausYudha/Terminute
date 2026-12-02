@@ -11,10 +11,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use terminute_core::{AuthKind, Host, Vault};
 use terminute_ssh::{connect, Auth, HostKeyRequest, Session, SshParams};
 use tokio::sync::{mpsc, oneshot, Mutex};
@@ -442,6 +443,25 @@ async fn ssh_hostkey_decision(
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Windows
+// ---------------------------------------------------------------------------
+
+static WIN_SEQ: AtomicU32 = AtomicU32::new(1);
+
+/// Open another window running the same app; it shares the unlocked vault and
+/// the session map in this backend.
+#[tauri::command]
+async fn window_new(app: AppHandle) -> Result<(), String> {
+    let label = format!("term-{}", WIN_SEQ.fetch_add(1, Ordering::Relaxed));
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+        .title("Terminute")
+        .inner_size(1000.0, 700.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(AppState::default())
@@ -460,7 +480,8 @@ fn main() {
             ssh_send,
             ssh_resize,
             ssh_close,
-            ssh_hostkey_decision
+            ssh_hostkey_decision,
+            window_new
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Terminute application");

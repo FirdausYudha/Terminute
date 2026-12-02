@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Base capability for the main window (least privilege; commands are added as they land).",
-  "windows": ["main"],
+  "description": "Base capability for all app windows (least privilege; commands are added as they land).",
+  "windows": ["main", "term-*"],
   "permissions": ["core:default"]
 }

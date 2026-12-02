@@ -2,9 +2,10 @@
   import { hosts, groups, refreshHosts } from "./state.js";
   import { api } from "./ipc.js";
 
-  export let onConnect; // (hostMeta) => void
-  export let onEdit;    // (hostMeta | null) => void  (null = add)
-  export let onLock;    // () => void
+  export let onConnect;    // (hostMeta) => void
+  export let onEdit;       // (hostMeta | null) => void  (null = add)
+  export let onLock;       // () => void
+  export let onNewWindow;  // () => void
 
   let query = "";
   let collapsed = new Set();
@@ -40,6 +41,7 @@
   </div>
   <div class="actions">
     <button onclick={() => onEdit(null)}>+ Host</button>
+    <button class="ghost" title="New window" onclick={onNewWindow}>Window</button>
     <button class="ghost" onclick={onLock}>Lock</button>
   </div>
 

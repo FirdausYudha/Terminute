@@ -23,6 +23,8 @@ export const api = {
   sshClose: (sessionId) => invoke("ssh_close", { sessionId }),
   hostkeyDecision: (sessionId, accept) =>
     invoke("ssh_hostkey_decision", { sessionId, accept }),
+
+  newWindow: () => invoke("window_new"),
 };
 
 export const listen = (event, cb) => window.__TAURI__?.event?.listen(event, cb);

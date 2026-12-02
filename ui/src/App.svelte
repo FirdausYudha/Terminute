@@ -92,7 +92,12 @@
   <VaultUnlock exists={$vaultState.exists} />
 {:else}
   <div class="app">
-    <Sidebar onConnect={openHost} onEdit={openForm} onLock={lock} />
+    <Sidebar
+      onConnect={openHost}
+      onEdit={openForm}
+      onLock={lock}
+      onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
+    />
     <main>
       {#if $sessions.length}
         <TabBar onDuplicate={duplicate} />
