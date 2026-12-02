@@ -390,7 +390,11 @@ async fn ssh_connect(
         });
     }
 
-    state.sessions.lock().await.insert(session_id.clone(), session);
+    state
+        .sessions
+        .lock()
+        .await
+        .insert(session_id.clone(), session);
     Ok(session_id)
 }
 

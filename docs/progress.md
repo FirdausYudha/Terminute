@@ -3,6 +3,36 @@
 Short notes per phase: what was built, what was tested, what is uncertain, and
 the next decision. Newest first.
 
+## Phase 2 — Host vault + session UX (built, 2026-12-03)
+
+Turned the spike into a usable client. Seven small commits (M1–M7):
+
+- **Vault (`terminute-core`)** — `Vault`/`Host`/`Group` model sealed with a
+  master password into one encrypted blob via `cocoon` (pbkdf2 + AEAD). CRUD +
+  a secret-free `HostMeta` view. Unit-tested (round-trip, wrong-password,
+  secret hiding, CRUD).
+- **Backend** — `AppState` holds the unlocked vault (+ master password, backend
+  only) and a map of live sessions keyed by generated id. Vault/host/group IPC;
+  session IPC keyed by `session_id`; events carry `session_id` so each tab/window
+  routes its own I/O. Secrets resolved from the in-memory vault at connect time,
+  never emitted to the UI.
+- **Frontend (Svelte + Vite)** — `ui/` is now a Vite project (builds to the now
+  git-ignored `ui/dist`), xterm from npm. Components: vault unlock, host sidebar
+  (groups + search + click-to-connect + edit/delete), host form, session tabs
+  (close + duplicate), multi-window.
+- **CI** — builds the frontend and installs Tauri's Linux deps before cargo.
+
+**Verified:** `cargo test` (core), `cargo build`/`clippy`/`fmt`, `npm run build`
+all pass; the app launches and renders. **Not yet verified by me:** the live
+click-through (create vault → add host → connect → tabs → windows) needs the
+real window, which I can't screenshot for a dev build — owner to click-test.
+
+**Decisions locked:** frontend = Svelte + Vite; secrets = one encrypted vault
+file (`vault.dat`, cocoon, master password).
+
+**Next:** owner click-tests Phase 2; then Phase 3 (theming + full background
+controls + host export) after review.
+
 ## Named Terminute, SSH verified, Docker dropped (2026-12-03)
 
 - Project named **Terminute** (crates `hearth-*` → `terminute-*`).

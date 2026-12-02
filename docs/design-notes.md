@@ -68,8 +68,18 @@ and the workspace each get their own, independent):
 Spike status: image + dim (opacity) + blur are wired from `config.json`.
 Vignette, fit/positioning, and tint are not built yet.
 
-## Open decisions (carried from the project plan)
+## Decisions (resolved in Phase 2)
 
+- **Frontend framework: Svelte + Vite.** Builds to `ui/dist` (git-ignored);
+  xterm.js from npm.
+- **Vault format: one encrypted file.** `vault.dat` in the app data dir, the
+  whole vault (groups + hosts + secrets) sealed with a master password via the
+  `cocoon` crate (pbkdf2 KDF + ChaCha20-Poly1305/AES-GCM — no hand-rolled
+  crypto). Secrets are decrypted only in the backend and never sent to the UI;
+  the frontend sees a secret-free `HostMeta`. There is no master-password
+  recovery by design.
 
-- Frontend framework: Svelte (default) or switch.
-- Vault format: single encrypted file (default) or encrypted SQLite.
+## Open decisions
+
+- Host export (Phase 3): metadata-only, or an encrypted bundle that includes
+  secrets. Leaning encrypted bundle, since the vault already holds secrets.

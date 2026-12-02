@@ -71,7 +71,10 @@ pub struct Session {
 impl Session {
     /// Send bytes typed by the user to the remote shell.
     pub async fn send(&self, data: Vec<u8>) -> Result<(), SshError> {
-        self.cmd_tx.send(Cmd::Input(data)).await.map_err(|_| SshError::Closed)
+        self.cmd_tx
+            .send(Cmd::Input(data))
+            .await
+            .map_err(|_| SshError::Closed)
     }
 
     /// Tell the remote shell the terminal was resized.
@@ -84,7 +87,10 @@ impl Session {
 
     /// Close the session.
     pub async fn close(&self) -> Result<(), SshError> {
-        self.cmd_tx.send(Cmd::Close).await.map_err(|_| SshError::Closed)
+        self.cmd_tx
+            .send(Cmd::Close)
+            .await
+            .map_err(|_| SshError::Closed)
     }
 }
 
@@ -144,13 +150,17 @@ pub async fn connect(
 
     let authed = match params.auth {
         Auth::Password(password) => {
-            handle.authenticate_password(params.user.as_str(), password).await?
+            handle
+                .authenticate_password(params.user.as_str(), password)
+                .await?
         }
         Auth::Key { path, passphrase } => {
             let key = load_secret_key(&path, passphrase.as_deref())
                 .map_err(|e| SshError::KeyLoad(e.to_string()))?;
             let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
-            handle.authenticate_publickey(params.user.as_str(), key).await?
+            handle
+                .authenticate_publickey(params.user.as_str(), key)
+                .await?
         }
     };
     if !authed.success() {
@@ -159,7 +169,15 @@ pub async fn connect(
 
     let mut channel = handle.channel_open_session().await?;
     channel
-        .request_pty(true, "xterm-256color", DEFAULT_COLS, DEFAULT_ROWS, 0, 0, &[])
+        .request_pty(
+            true,
+            "xterm-256color",
+            DEFAULT_COLS,
+            DEFAULT_ROWS,
+            0,
+            0,
+            &[],
+        )
         .await?;
     channel.request_shell(true).await?;
 

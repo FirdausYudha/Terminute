@@ -6,6 +6,25 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
 
 ## [Unreleased]
 
+### Added — Phase 2 (Host vault + session UX)
+
+- Encrypted host vault (`terminute-core`): groups + hosts sealed with a master
+  password (`cocoon`); secret-free `HostMeta` view for the UI.
+- Backend: unlocked vault + session map in `AppState`; vault/host/group IPC;
+  per-session SSH IPC and events keyed by `session_id`; multi-window via
+  `window_new`.
+- Svelte + Vite frontend: vault unlock, host sidebar (groups, search,
+  click-to-connect, edit/delete), host form, session tabs (close + duplicate),
+  new-window button.
+- CI builds the frontend and installs Tauri's Linux deps before cargo.
+
+### Added — Phase 1 (Spike)
+
+- `terminute-ssh`: async `russh` wrapper (password/key auth, PTY shell, output
+  stream, host-key TOFU via a caller-owned callback).
+- Tauri shell bridging the UI to SSH; xterm.js terminal over a configurable
+  background layer. Integration test against a real server (env-gated).
+
 ### Added — Phase 0 (Foundations)
 
 - Cargo workspace with stub crates: `terminute-core`, `terminute-ssh`,
