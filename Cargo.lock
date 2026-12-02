@@ -4564,8 +4564,10 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "terminute-core",
  "terminute-ssh",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
