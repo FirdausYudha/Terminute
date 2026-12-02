@@ -1,6 +1,6 @@
 {
   "background": {
-    "image": "./assets/bg.png",
+    "image": null,
     "opacity": 0.35,
     "blur": 2
   },

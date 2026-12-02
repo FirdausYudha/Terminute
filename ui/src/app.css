@@ -9,10 +9,17 @@
 html, body {
   height: 100%;
   margin: 0;
-  background: #15151b;
   color: var(--fg);
   overflow: hidden;
   font: 13px system-ui, sans-serif;
+}
+/* Default workspace background: a dark navy-blue gradient. A user image, when
+   set, overlays this on #bg (Phase 3 makes the controls first-class). */
+body {
+  background:
+    radial-gradient(1100px 760px at 72% 16%, rgba(27, 60, 120, 0.55), rgba(0, 0, 0, 0)),
+    linear-gradient(160deg, #0c1a3a 0%, #0a1026 58%, #070b1a 100%);
+  background-attachment: fixed;
 }
 #app { height: 100%; }
 
