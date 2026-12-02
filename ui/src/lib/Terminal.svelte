@@ -1,0 +1,60 @@
+<script>
+  import { onMount, onDestroy } from "svelte";
+  import { Terminal } from "@xterm/xterm";
+  import { FitAddon } from "@xterm/addon-fit";
+  import { api, listen } from "./ipc.js";
+
+  export let sessionId;
+  export let active = true;
+
+  let el, term, fit, ro;
+  let unlistenData, unlistenClosed;
+
+  function doFit() {
+    if (!fit || !term) return;
+    try { fit.fit(); } catch (_) {}
+    if (sessionId) api.sshResize(sessionId, term.cols, term.rows).catch(() => {});
+  }
+
+  // Re-fit when this pane becomes visible (xterm mis-sizes while display:none).
+  $: if (active && term) queueMicrotask(() => { doFit(); term.focus(); });
+
+  onMount(async () => {
+    term = new Terminal({
+      fontFamily: "JetBrains Mono, Consolas, monospace",
+      fontSize: 14,
+      cursorBlink: true,
+      allowTransparency: true,
+      theme: { background: "rgba(0,0,0,0)" },
+    });
+    fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(el);
+    doFit();
+
+    ro = new ResizeObserver(doFit);
+    ro.observe(el);
+    term.onData((d) => sessionId && api.sshSend(sessionId, d).catch(() => {}));
+
+    unlistenData = await listen("ssh-data", (e) => {
+      if (e.payload.session_id === sessionId) term.write(new Uint8Array(e.payload.bytes));
+    });
+    unlistenClosed = await listen("ssh-closed", (e) => {
+      if (e.payload === sessionId) term.writeln("\r\n[disconnected]");
+    });
+  });
+
+  onDestroy(() => {
+    ro?.disconnect();
+    unlistenData?.();
+    unlistenClosed?.();
+    term?.dispose();
+  });
+</script>
+
+<div class="term" bind:this={el}></div>
+
+<style>
+  .term { height: 100%; width: 100%; }
+  .term :global(.xterm) { height: 100%; }
+</style>

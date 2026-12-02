@@ -119,6 +119,14 @@ async fn host_list(state: State<'_, AppState>) -> Result<Vec<terminute_core::Hos
     }
 }
 
+#[tauri::command]
+async fn group_list(state: State<'_, AppState>) -> Result<Vec<terminute_core::Group>, String> {
+    match state.vault.lock().await.as_ref() {
+        Some(vs) => Ok(vs.vault.groups.clone()),
+        None => Err("vault is locked".into()),
+    }
+}
+
 #[derive(Deserialize)]
 struct HostInput {
     id: Option<String>,
@@ -130,6 +138,7 @@ struct HostInput {
     auth: AuthKind,
     /// `None` = leave the stored secret unchanged (on edit); `Some("")` =
     /// clear it; `Some(value)` = set it.
+    #[serde(default)]
     secret: Option<String>,
 }
 
@@ -442,6 +451,7 @@ fn main() {
             vault_unlock,
             vault_lock,
             host_list,
+            group_list,
             host_save,
             host_delete,
             group_save,

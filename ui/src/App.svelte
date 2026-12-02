@@ -1,25 +1,19 @@
 <script>
   import { onMount } from "svelte";
-  import { Terminal } from "@xterm/xterm";
-  import { FitAddon } from "@xterm/addon-fit";
+  import { api, listen, hasTauri } from "./lib/ipc.js";
+  import { vaultState, sessions, activeSession, addSession, refreshVault } from "./lib/state.js";
+  import VaultUnlock from "./lib/VaultUnlock.svelte";
+  import Sidebar from "./lib/Sidebar.svelte";
+  import HostForm from "./lib/HostForm.svelte";
+  import Terminal from "./lib/Terminal.svelte";
 
-  const invoke = window.__TAURI__?.core?.invoke;
-  const listen = window.__TAURI__?.event?.listen;
+  let formOpen = false;
+  let formHost = null;
+  let connectError = "";
 
-  let host = "";
-  let port = "22";
-  let user = "";
-  let password = "";
-  let status = "idle";
-
-  let sessionId = null;
-  let hostkeyFp = "";
-  let hostkeySession = null;
-  let showModal = false;
-
-  let termEl;
-  let term;
-  let fit;
+  let hkOpen = false;
+  let hkFp = "";
+  let hkSession = null;
 
   async function loadConfig() {
     try {
@@ -31,180 +25,130 @@
 
   function applyBackground(cfg) {
     const bg = document.getElementById("bg");
+    if (!bg) return;
     const b = cfg.background || {};
     if (b.image) bg.style.backgroundImage = `url("${b.image}")`;
     bg.style.opacity = b.opacity ?? 0.35;
     bg.style.filter = `blur(${b.blur ?? 0}px)`;
   }
 
-  async function connect() {
-    if (!invoke) {
-      term.writeln("Not running inside Tauri — SSH bridge unavailable.");
-      return;
-    }
-    status = "connecting…";
+  function openForm(host) {
+    formHost = host;
+    formOpen = true;
+  }
+
+  async function openHost(h) {
+    connectError = "";
     try {
-      sessionId = await invoke("ssh_connect", {
-        req: {
-          host,
-          port: parseInt(port, 10),
-          user,
-          password: password || null,
-        },
-      });
-      status = "connected";
-      term.focus();
-      sendResize();
-    } catch (err) {
-      status = "error";
-      term.writeln(`\r\n[connect error] ${err}`);
+      const id = await api.sshConnect({ host_id: h.id });
+      addSession({ id, title: h.name });
+    } catch (e) {
+      connectError = `Connect failed: ${e}`;
     }
   }
 
-  function sendResize() {
-    if (!fit || !term) return;
-    fit.fit();
-    if (invoke && sessionId) {
-      invoke("ssh_resize", { sessionId, cols: term.cols, rows: term.rows }).catch(() => {});
-    }
+  async function lock() {
+    await api.vaultLock();
+    await refreshVault();
   }
 
   function decide(accept) {
-    showModal = false;
-    if (invoke && hostkeySession) {
-      invoke("ssh_hostkey_decision", { sessionId: hostkeySession, accept }).catch(() => {});
-    }
+    hkOpen = false;
+    if (hkSession) api.hostkeyDecision(hkSession, accept).catch(() => {});
   }
 
   onMount(async () => {
     applyBackground(await loadConfig());
-
-    const t = {};
-    term = new Terminal({
-      fontFamily: t.fontFamily || "JetBrains Mono, Consolas, monospace",
-      fontSize: t.fontSize || 14,
-      cursorBlink: true,
-      allowTransparency: true,
-      theme: { background: "rgba(0,0,0,0)" },
-    });
-    fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(termEl);
-    fit.fit();
-
-    new ResizeObserver(sendResize).observe(termEl);
-    term.onData((d) => {
-      if (invoke && sessionId) invoke("ssh_send", { sessionId, data: d }).catch(() => {});
-    });
-
-    if (!listen) return;
-
-    await listen("ssh-data", (e) => {
-      if (e.payload.session_id === sessionId) term.write(new Uint8Array(e.payload.bytes));
-    });
-    await listen("ssh-closed", (e) => {
-      if (e.payload === sessionId) {
-        term.writeln("\r\n[disconnected]");
-        status = "disconnected";
-      }
+    if (!hasTauri) return;
+    await refreshVault();
+    await listen("ssh-hostkey-prompt", (e) => {
+      hkFp = e.payload.fingerprint;
+      hkSession = e.payload.session_id;
+      hkOpen = true;
     });
     await listen("ssh-hostkey-changed", (e) => {
-      term.writeln(`\r\n[WARNING] server host key changed: ${e.payload.fingerprint}`);
-      status = "host key changed!";
-    });
-    await listen("ssh-hostkey-prompt", (e) => {
-      hostkeyFp = e.payload.fingerprint;
-      hostkeySession = e.payload.session_id;
-      showModal = true;
+      connectError = `WARNING: host key changed — ${e.payload.fingerprint}`;
     });
   });
 </script>
 
 <div id="bg"></div>
 
-<div id="bar">
-  <input class="host" placeholder="host / IP" bind:value={host} />
-  <input class="port" bind:value={port} />
-  <input class="user" placeholder="user" bind:value={user} />
-  <input class="pass" type="password" placeholder="password" bind:value={password} />
-  <button onclick={connect}>Connect</button>
-  <span id="status">{status}</span>
-</div>
+{#if !hasTauri}
+  <div class="hint">Not running inside Tauri — open the desktop app.</div>
+{:else if !$vaultState.unlocked}
+  <VaultUnlock exists={$vaultState.exists} />
+{:else}
+  <div class="app">
+    <Sidebar onConnect={openHost} onEdit={openForm} onLock={lock} />
+    <main>
+      {#if $sessions.length === 0}
+        <div class="hint">Pick a host from the left to connect.</div>
+      {/if}
+      {#each $sessions as s (s.id)}
+        <div class="pane" class:active={s.id === $activeSession}>
+          <Terminal sessionId={s.id} active={s.id === $activeSession} />
+        </div>
+      {/each}
+    </main>
+  </div>
 
-<div id="terminal" bind:this={termEl}></div>
+  {#if connectError}
+    <div class="banner" onclick={() => (connectError = "")}>{connectError} ✕</div>
+  {/if}
 
-{#if showModal}
-  <div id="modal" class="show">
-    <div class="card">
-      <h3>Unknown host key</h3>
-      <p>Trust this server's fingerprint on first use (TOFU)?</p>
-      <code>{hostkeyFp}</code>
-      <div class="row">
-        <button class="no" onclick={() => decide(false)}>Reject</button>
-        <button class="ok" onclick={() => decide(true)}>Trust</button>
+  {#if formOpen}
+    <HostForm host={formHost} onClose={() => (formOpen = false)} />
+  {/if}
+
+  {#if hkOpen}
+    <div class="modal">
+      <div class="card">
+        <h3>Unknown host key</h3>
+        <p>Trust this server's fingerprint on first use (TOFU)?</p>
+        <code>{hkFp}</code>
+        <div class="row">
+          <button class="no" onclick={() => decide(false)}>Reject</button>
+          <button class="ok" onclick={() => decide(true)}>Trust</button>
+        </div>
       </div>
     </div>
-  </div>
+  {/if}
 {/if}
 
 <style>
-  #bar {
-    position: fixed;
-    top: 0; left: 0; right: 0;
-    height: 42px;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 10px;
-    box-sizing: border-box;
-    background: var(--bar);
-    backdrop-filter: blur(6px);
-  }
-  #bar input {
-    background: var(--field);
-    border: 1px solid var(--border);
-    color: var(--fg);
-    border-radius: 5px;
-    padding: 5px 7px;
-    font: 12px system-ui;
-  }
-  .host { width: 120px; } .port { width: 56px; } .user { width: 90px; } .pass { width: 130px; }
-  #bar button {
-    background: var(--accent);
-    border: 0;
-    color: #fff;
-    border-radius: 5px;
-    padding: 6px 12px;
-    cursor: pointer;
-    font: 12px system-ui;
-  }
-  #status { margin-left: auto; opacity: 0.8; }
-  #terminal {
-    position: fixed;
-    top: 42px; left: 0; right: 0; bottom: 0;
-    z-index: 1;
-    padding: 8px;
-    box-sizing: border-box;
-  }
-  #terminal :global(.xterm) { height: 100%; }
-  #modal {
-    position: fixed;
+  .app { display: flex; height: 100%; position: relative; z-index: 1; }
+  main { flex: 1; position: relative; min-width: 0; }
+  .pane { position: absolute; inset: 0; padding: 8px; box-sizing: border-box; display: none; }
+  .pane.active { display: block; }
+  .hint {
+    position: absolute;
     inset: 0;
-    z-index: 5;
     display: grid;
     place-items: center;
-    background: rgba(0, 0, 0, 0.55);
+    opacity: 0.5;
+    font-size: 13px;
+    z-index: 1;
   }
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 18px 20px;
-    max-width: 460px;
+  .banner {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9;
+    background: #3a1e1e;
+    border: 1px solid #a33;
+    color: #ffd7d7;
+    padding: 8px 14px;
+    border-radius: 7px;
+    font-size: 12px;
+    cursor: pointer;
+    max-width: 80%;
   }
+  .modal { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; max-width: 460px; }
   .card h3 { margin: 0 0 8px; }
-  .card code { word-break: break-all; background: var(--field); padding: 2px 5px; border-radius: 4px; }
+  .card code { word-break: break-all; background: var(--field); padding: 2px 5px; border-radius: 4px; display: inline-block; }
   .card .row { margin-top: 14px; display: flex; gap: 8px; justify-content: flex-end; }
   .card button { border: 0; border-radius: 5px; padding: 7px 14px; cursor: pointer; }
   .card .ok { background: var(--accent); color: #fff; }
