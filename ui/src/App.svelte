@@ -5,6 +5,7 @@
   import VaultUnlock from "./lib/VaultUnlock.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import HostForm from "./lib/HostForm.svelte";
+  import TabBar from "./lib/TabBar.svelte";
   import Terminal from "./lib/Terminal.svelte";
 
   let formOpen = false;
@@ -41,7 +42,18 @@
     connectError = "";
     try {
       const id = await api.sshConnect({ host_id: h.id });
-      addSession({ id, title: h.name });
+      addSession({ id, title: h.name, hostId: h.id });
+    } catch (e) {
+      connectError = `Connect failed: ${e}`;
+    }
+  }
+
+  async function duplicate(s) {
+    if (!s.hostId) return;
+    connectError = "";
+    try {
+      const id = await api.sshConnect({ host_id: s.hostId });
+      addSession({ id, title: s.title, hostId: s.hostId });
     } catch (e) {
       connectError = `Connect failed: ${e}`;
     }
@@ -82,14 +94,19 @@
   <div class="app">
     <Sidebar onConnect={openHost} onEdit={openForm} onLock={lock} />
     <main>
-      {#if $sessions.length === 0}
-        <div class="hint">Pick a host from the left to connect.</div>
+      {#if $sessions.length}
+        <TabBar onDuplicate={duplicate} />
       {/if}
-      {#each $sessions as s (s.id)}
-        <div class="pane" class:active={s.id === $activeSession}>
-          <Terminal sessionId={s.id} active={s.id === $activeSession} />
-        </div>
-      {/each}
+      <div class="panes">
+        {#if $sessions.length === 0}
+          <div class="hint">Pick a host from the left to connect.</div>
+        {/if}
+        {#each $sessions as s (s.id)}
+          <div class="pane" class:active={s.id === $activeSession}>
+            <Terminal sessionId={s.id} active={s.id === $activeSession} />
+          </div>
+        {/each}
+      </div>
     </main>
   </div>
 
@@ -118,7 +135,8 @@
 
 <style>
   .app { display: flex; height: 100%; position: relative; z-index: 1; }
-  main { flex: 1; position: relative; min-width: 0; }
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .panes { flex: 1; position: relative; }
   .pane { position: absolute; inset: 0; padding: 8px; box-sizing: border-box; display: none; }
   .pane.active { display: block; }
   .hint {
