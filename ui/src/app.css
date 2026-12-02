@@ -1,0 +1,31 @@
+:root {
+  --fg: #e8e8ea;
+  --accent: #6c5ce7;
+  --bar: rgba(28, 28, 38, 0.82);
+  --panel: #1c1c26;
+  --field: #0e0e14;
+  --border: #333;
+}
+html, body {
+  height: 100%;
+  margin: 0;
+  background: #15151b;
+  color: var(--fg);
+  overflow: hidden;
+  font: 13px system-ui, sans-serif;
+}
+#app { height: 100%; }
+
+#bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center;
+}
+
+/* Let the background layer show through the terminal. */
+.xterm, .xterm-viewport, .xterm-screen {
+  background-color: transparent !important;
+}
