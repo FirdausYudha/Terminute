@@ -1,6 +1,6 @@
 # Terminute
 
-A personal SSH client for **Windows and Linux** with a familiar workflow —
+A personal SSH client for **Windows, Linux, and macOS** with a familiar workflow —
 host sidebar, tabbed sessions, SFTP, snippets — plus the things this project
 was built for: **custom backgrounds (PNG/JPEG/GIF), fully custom colors and
 fonts, and plain-file export of your saved hosts.**
@@ -21,6 +21,22 @@ features: **SFTP file manager, port forwarding (local/remote/dynamic SOCKS5),
 and command snippets.** Phase 5 (hardening + packaging) is next. See
 [docs/progress.md](docs/progress.md) and [CHANGELOG.md](CHANGELOG.md).
 
+## Install
+
+Tagged releases publish installers for all three platforms on the
+[Releases](https://github.com/FirdausYudha/Terminute/releases) page, built by
+CI (`.github/workflows/release.yml`):
+
+| OS | Artifact |
+|----|----------|
+| Windows | `.msi` / `.exe` setup |
+| macOS | `.dmg` (universal — Apple Silicon + Intel) |
+| Linux | `.AppImage` and `.deb` |
+
+Builds are currently **unsigned**, so first launch shows a SmartScreen
+("More info → Run anyway") or Gatekeeper ("right-click → Open") prompt. Windows 11
+ships the required WebView2 runtime; on Linux WebKitGTK is pulled in by the `.deb`.
+
 ## Planned scope (v1)
 
 - Host manager: groups, tags, search, jump hosts; sessions in tabs and split panes.
@@ -29,7 +45,7 @@ and command snippets.** Phase 5 (hardening + packaging) is next. See
 - Import from OpenSSH config; export to OpenSSH config, JSON, and CSV.
 - SFTP browser, port forwarding (local/remote/dynamic), snippets.
 
-Out of scope for v1: cloud sync, team features, mobile, macOS builds.
+Out of scope for v1: cloud sync, team features, mobile.
 
 ## Principles
 
