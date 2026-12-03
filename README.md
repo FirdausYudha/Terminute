@@ -97,8 +97,3 @@ npm --prefix ui run build
 | 4 | Tools: tabs/splits, SFTP, port forwarding, snippets, command palette |
 | 5 | Hardening and packaging (installers, fuzzing, a11y, performance) |
 | 6 | Packaging: installers (MSI/NSIS, AppImage, deb) for personal use |
-
-## License
-
-Dual-licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE)
-at your option — kept to leave open-sourcing this later as an option.
