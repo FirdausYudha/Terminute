@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Terminute" width="128" height="128" />
+  <img src="docs/logo-mark.png" alt="Terminute" width="128" height="128" />
 </p>
 
 # Terminute
