@@ -207,7 +207,9 @@
   .of-backdrop { position: fixed; inset: 0; z-index: 20; }
   .of-menu {
     position: absolute; z-index: 21; top: 40px; right: 0; min-width: 164px;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    /* opaque floor under the theme panel so the terminal never shows through */
+    background: linear-gradient(var(--panel), var(--panel)), #1c1c26;
+    border: 1px solid var(--border); border-radius: 8px;
     padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); display: flex; flex-direction: column;
   }
   .of-menu button {
@@ -282,7 +284,7 @@
     position: fixed;
     z-index: 21;
     min-width: 140px;
-    background: var(--panel);
+    background: linear-gradient(var(--panel), var(--panel)), #1c1c26;
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 4px;
