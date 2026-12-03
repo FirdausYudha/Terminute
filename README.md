@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.png" alt="Terminute" width="128" height="128" />
+</p>
+
 # Terminute
 
 A personal SSH client for **Windows, Linux, and macOS** with a familiar workflow -

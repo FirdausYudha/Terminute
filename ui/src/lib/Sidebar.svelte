@@ -77,6 +77,10 @@
 </script>
 
 <aside style="width:{width}px; flex-basis:{width}px">
+  <div class="brand">
+    <img class="brand-logo" src="/logo-mark.png" alt="" />
+    <span>Terminute</span>
+  </div>
   <div class="top">
     <input class="search" placeholder="Search hosts…" bind:value={query} />
     <button class="iconbtn" title="Hide sidebar  (Ctrl+Shift+B)" onclick={onCollapse}>
@@ -175,6 +179,8 @@
     flex-direction: column;
     position: relative;
   }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 12px 12px 2px; font-weight: 600; font-size: 14px; letter-spacing: 0.2px; opacity: 0.9; }
+  .brand-logo { height: 16px; width: auto; object-fit: contain; }
   .top { padding: 10px 10px 6px; display: flex; gap: 6px; align-items: center; }
   .iconbtn {
     flex: 0 0 auto;
