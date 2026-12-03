@@ -14,6 +14,7 @@ export const api = {
   groupList: () => invoke("group_list"),
   hostSave: (host) => invoke("host_save", { host }),
   hostDelete: (id) => invoke("host_delete", { id }),
+  hostDuplicate: (id) => invoke("host_duplicate", { id }),
   groupSave: (group) => invoke("group_save", { group }),
   groupDelete: (id) => invoke("group_delete", { id }),
 
@@ -33,6 +34,10 @@ export const api = {
   exportHosts: (includeSecrets, password) =>
     invoke("export_hosts", { includeSecrets, password: password ?? null }),
   importHosts: (password) => invoke("import_hosts", { password: password ?? null }),
+
+  snippetList: () => invoke("snippet_list"),
+  snippetSave: (snippet) => invoke("snippet_save", { snippet }),
+  snippetDelete: (id) => invoke("snippet_delete", { id }),
 };
 
 export const listen = (event, cb) => window.__TAURI__?.event?.listen(event, cb);

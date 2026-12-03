@@ -17,7 +17,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
-use terminute_core::{AuthKind, ExportDoc, Host, Vault};
+use terminute_core::{AuthKind, ExportDoc, Host, Snippet, Snippets, Vault};
 use terminute_ssh::{connect, Auth, HostKeyRequest, Session, SshParams};
 use terminute_theme::Theme;
 use tokio::sync::{mpsc, oneshot, Mutex};
@@ -183,6 +183,26 @@ async fn host_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> 
     let vs = guard.as_mut().ok_or("vault is locked")?;
     vs.vault.delete_host(&id);
     persist(&vault_path(&app), vs)
+}
+
+/// Clone a saved host (secret included — it stays in the backend) under a new id
+/// and a "… copy" name. Returns the new id.
+#[tauri::command]
+async fn host_duplicate(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<String, String> {
+    let mut guard = state.vault.lock().await;
+    let vs = guard.as_mut().ok_or("vault is locked")?;
+    let src = vs.vault.host(&id).ok_or("no such host")?.clone();
+    let new_id = vs.vault.upsert_host(Host {
+        id: String::new(),
+        name: format!("{} copy", src.name),
+        ..src
+    });
+    persist(&vault_path(&app), vs)?;
+    Ok(new_id)
 }
 
 #[derive(Deserialize)]
@@ -370,7 +390,8 @@ async fn ssh_connect(
         });
     }
 
-    let (session, mut out) = connect(params, hk_tx).await.map_err(|e| e.to_string())?;
+    let conn = connect(params, hk_tx).await.map_err(|e| e.to_string())?;
+    let (session, mut out) = conn.open_shell().await.map_err(|e| e.to_string())?;
 
     // Stream shell output to the frontend, tagged with the session id.
     {
@@ -590,6 +611,51 @@ async fn import_hosts(
 }
 
 // ---------------------------------------------------------------------------
+// Snippets — plain command snippets, not secret, stored outside the vault
+// ---------------------------------------------------------------------------
+
+fn snippets_path(app: &AppHandle) -> PathBuf {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("snippets.json")
+}
+
+fn load_snippets(app: &AppHandle) -> Snippets {
+    std::fs::read_to_string(snippets_path(app))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_snippets(app: &AppHandle, s: &Snippets) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
+    std::fs::write(snippets_path(app), json).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn snippet_list(app: AppHandle) -> Result<Vec<Snippet>, String> {
+    Ok(load_snippets(&app).items)
+}
+
+#[tauri::command]
+async fn snippet_save(app: AppHandle, snippet: Snippet) -> Result<String, String> {
+    let mut s = load_snippets(&app);
+    let id = s.upsert(snippet);
+    save_snippets(&app, &s)?;
+    Ok(id)
+}
+
+#[tauri::command]
+async fn snippet_delete(app: AppHandle, id: String) -> Result<(), String> {
+    let mut s = load_snippets(&app);
+    s.delete(&id);
+    save_snippets(&app, &s)
+}
+
+// ---------------------------------------------------------------------------
 // Windows
 // ---------------------------------------------------------------------------
 
@@ -621,6 +687,7 @@ fn main() {
             group_list,
             host_save,
             host_delete,
+            host_duplicate,
             group_save,
             group_delete,
             ssh_connect,
@@ -634,7 +701,10 @@ fn main() {
             theme_presets,
             choose_background,
             export_hosts,
-            import_hosts
+            import_hosts,
+            snippet_list,
+            snippet_save,
+            snippet_delete
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Terminute application");

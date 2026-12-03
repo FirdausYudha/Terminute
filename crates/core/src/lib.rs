@@ -64,6 +64,42 @@ pub struct Group {
     pub name: String,
 }
 
+/// A saved command snippet. Not secret — stored outside the vault in its own
+/// plain JSON file (like the appearance theme).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct Snippet {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+}
+
+/// The snippet collection. Serializes to `snippets.json`.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct Snippets {
+    #[serde(default)]
+    pub items: Vec<Snippet>,
+}
+
+impl Snippets {
+    /// Insert a new snippet (empty id → assigned) or replace the one with its id.
+    /// Returns the id.
+    pub fn upsert(&mut self, mut s: Snippet) -> String {
+        if s.id.is_empty() {
+            s.id = new_id();
+        }
+        let id = s.id.clone();
+        match self.items.iter_mut().find(|x| x.id == id) {
+            Some(slot) => *slot = s,
+            None => self.items.push(s),
+        }
+        id
+    }
+
+    pub fn delete(&mut self, id: &str) {
+        self.items.retain(|x| x.id != id);
+    }
+}
+
 /// A portable bundle of hosts + groups for export/import. For a plaintext
 /// (shareable) export every `secret` is `None`; an encrypted backup just seals
 /// the whole [`Vault`] instead.
@@ -343,6 +379,29 @@ mod tests {
             dst.hosts[0].group_id.as_deref(),
             Some(dst.groups[0].id.as_str())
         );
+    }
+
+    #[test]
+    fn snippets_upsert_and_delete() {
+        let mut s = Snippets::default();
+        let id = s.upsert(Snippet {
+            id: String::new(),
+            name: "update".into(),
+            command: "sudo apt update".into(),
+        });
+        assert_eq!(s.items.len(), 1);
+
+        // same id replaces in place
+        s.upsert(Snippet {
+            id: id.clone(),
+            name: "update+upgrade".into(),
+            command: "sudo apt update && sudo apt upgrade -y".into(),
+        });
+        assert_eq!(s.items.len(), 1);
+        assert_eq!(s.items[0].name, "update+upgrade");
+
+        s.delete(&id);
+        assert!(s.items.is_empty());
     }
 
     #[test]

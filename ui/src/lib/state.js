@@ -9,6 +9,17 @@ export const groups = writable([]); // Group[]
 export const sessions = writable([]);
 export const activeSession = writable(null);
 
+// Hosts with a connect in flight: [{ id, name }]. Drives the sidebar spinner
+// and the "connecting…" overlay in the cmd area.
+export const connecting = writable([]);
+
+// Saved command snippets: [{ id, name, command }].
+export const snippets = writable([]);
+
+export async function refreshSnippets() {
+  snippets.set(await api.snippetList());
+}
+
 export async function refreshVault() {
   const st = await api.vaultStatus();
   vaultState.set(st);

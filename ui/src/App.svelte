@@ -1,18 +1,21 @@
 <script>
   import { onMount } from "svelte";
   import { api, listen, hasTauri } from "./lib/ipc.js";
-  import { vaultState, sessions, activeSession, addSession, refreshVault } from "./lib/state.js";
+  import { vaultState, sessions, activeSession, addSession, refreshVault, connecting } from "./lib/state.js";
   import VaultUnlock from "./lib/VaultUnlock.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import HostForm from "./lib/HostForm.svelte";
   import TabBar from "./lib/TabBar.svelte";
   import Terminal from "./lib/Terminal.svelte";
   import Settings from "./lib/Settings.svelte";
+  import Snippets from "./lib/Snippets.svelte";
   import { loadTheme } from "./lib/appearance.js";
 
   let formOpen = false;
   let formHost = null;
   let settingsOpen = false;
+  let snippetsOpen = false;
+  let sidebarOpen = true;
   let connectError = "";
 
   let hkOpen = false;
@@ -24,26 +27,21 @@
     formOpen = true;
   }
 
-  async function openHost(h) {
+  async function connectTo(hostId, title) {
     connectError = "";
+    connecting.update((l) => [...l, { id: hostId, name: title }]);
     try {
-      const id = await api.sshConnect({ host_id: h.id });
-      addSession({ id, title: h.name, hostId: h.id });
+      const id = await api.sshConnect({ host_id: hostId });
+      addSession({ id, title, hostId });
     } catch (e) {
       connectError = `Connect failed: ${e}`;
+    } finally {
+      connecting.update((l) => l.filter((c) => c.id !== hostId));
     }
   }
 
-  async function duplicate(s) {
-    if (!s.hostId) return;
-    connectError = "";
-    try {
-      const id = await api.sshConnect({ host_id: s.hostId });
-      addSession({ id, title: s.title, hostId: s.hostId });
-    } catch (e) {
-      connectError = `Connect failed: ${e}`;
-    }
-  }
+  const openHost = (h) => connectTo(h.id, h.name);
+  const duplicate = (s) => s.hostId && connectTo(s.hostId, s.title);
 
   async function lock() {
     await api.vaultLock();
@@ -80,20 +78,34 @@
   <VaultUnlock exists={$vaultState.exists} />
 {:else}
   <div class="app">
-    <Sidebar
-      onConnect={openHost}
-      onEdit={openForm}
-      onLock={lock}
-      onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
-      onSettings={() => (settingsOpen = true)}
-    />
+    {#if sidebarOpen}
+      <Sidebar
+        onConnect={openHost}
+        onEdit={openForm}
+        onLock={lock}
+        onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
+        onSettings={() => (settingsOpen = true)}
+        onSnippets={() => (snippetsOpen = true)}
+        onCollapse={() => (sidebarOpen = false)}
+      />
+    {:else}
+      <button class="expand" title="Show sidebar" onclick={() => (sidebarOpen = true)}>›</button>
+    {/if}
     <main>
       {#if $sessions.length}
         <TabBar onDuplicate={duplicate} />
       {/if}
       <div class="panes">
-        {#if $sessions.length === 0}
+        {#if $sessions.length === 0 && !$connecting.length}
           <div class="hint">Pick a host from the left to connect.</div>
+        {/if}
+        {#if $connecting.length}
+          <div class="hint connecting">
+            <div class="pill">
+              <span class="spin"></span>
+              <span>Connecting to {$connecting[$connecting.length - 1].name}…</span>
+            </div>
+          </div>
         {/if}
         {#each $sessions as s (s.id)}
           <div class="pane" class:active={s.id === $activeSession}>
@@ -116,6 +128,10 @@
     <Settings onClose={() => (settingsOpen = false)} />
   {/if}
 
+  {#if snippetsOpen}
+    <Snippets onClose={() => (snippetsOpen = false)} />
+  {/if}
+
   {#if hkOpen}
     <div class="modal">
       <div class="card">
@@ -133,6 +149,19 @@
 
 <style>
   .app { display: flex; height: 100%; position: relative; z-index: 1; }
+  .expand {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 100%;
+    background: rgba(20, 20, 28, 0.82);
+    border: 0;
+    border-right: 1px solid var(--border);
+    color: var(--fg);
+    opacity: 0.7;
+    cursor: pointer;
+    font-size: 15px;
+  }
+  .expand:hover { opacity: 1; background: rgba(108, 92, 231, 0.18); }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .panes { flex: 1; position: relative; }
   .pane { position: absolute; inset: 0; padding: 8px; box-sizing: border-box; display: none; }
@@ -146,6 +175,30 @@
     font-size: 13px;
     z-index: 1;
   }
+  .hint.connecting { z-index: 2; opacity: 1; }
+  .pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(10, 12, 20, 0.74);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 18px;
+    font-size: 14px;
+    color: var(--fg);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(3px);
+  }
+  .spin {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    display: inline-block;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .banner {
     position: fixed;
     top: 10px;

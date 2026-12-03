@@ -72,10 +72,41 @@
     ["border", "Border"],
     ["fg", "Text"],
   ];
-  const chromeFree = [
-    ["bg", "Workspace background (color or gradient)"],
-    ["bar", "Top bar"],
+  // Curated dropdowns (no free typing). Values match the bundled presets so the
+  // select stays in sync when a preset is applied; an unlisted value shows as
+  // "Custom".
+  const bgOptions = [
+    ["Midnight (dark blue)", "radial-gradient(1100px 760px at 72% 16%, rgba(27, 60, 120, 0.55), rgba(0, 0, 0, 0)), linear-gradient(160deg, #0c1a3a 0%, #0a1026 58%, #070b1a 100%)"],
+    ["Daylight (light)", "linear-gradient(160deg, #eef1f8 0%, #e3e8f5 100%)"],
+    ["Black", "#000000"],
+    ["Charcoal", "#0e0e14"],
+    ["Deep purple", "linear-gradient(160deg, #1a1030 0%, #0a0618 100%)"],
+    ["Ocean", "linear-gradient(160deg, #0b2a3a 0%, #071a26 100%)"],
   ];
+  const barOptions = [
+    ["Dark translucent", "rgba(28, 28, 38, 0.82)"],
+    ["Black translucent", "rgba(0, 0, 0, 0.95)"],
+    ["White translucent", "rgba(255, 255, 255, 0.85)"],
+    ["Solid dark", "#14141c"],
+    ["Transparent", "rgba(0, 0, 0, 0)"],
+  ];
+  const uiFonts = [
+    ["System UI", "system-ui, sans-serif"],
+    ["Inter", "Inter, system-ui, sans-serif"],
+    ["Segoe UI", "Segoe UI, system-ui, sans-serif"],
+    ["Arial", "Arial, sans-serif"],
+    ["Georgia (serif)", "Georgia, serif"],
+    ["Monospace", "ui-monospace, monospace"],
+  ];
+  const termFonts = [
+    ["JetBrains Mono", "JetBrains Mono, Consolas, monospace"],
+    ["Consolas", "Consolas, monospace"],
+    ["Cascadia Code", "Cascadia Code, Consolas, monospace"],
+    ["Fira Code", "Fira Code, Consolas, monospace"],
+    ["Source Code Pro", "Source Code Pro, Consolas, monospace"],
+    ["Courier New", "Courier New, monospace"],
+  ];
+  const has = (opts, v) => opts.some(([, val]) => val === v);
   const ansiNames = [
     "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
     "br black", "br red", "br green", "br yellow", "br blue", "br magenta", "br cyan", "br white",
@@ -112,10 +143,24 @@
               <label class="sw"><input type="color" bind:value={draft.ui[key]} oninput={commit} /><span>{label}</span></label>
             {/each}
           </div>
-          {#each chromeFree as [key, label]}
-            <label class="free"><span>{label}</span><input type="text" bind:value={draft.ui[key]} oninput={commit} /></label>
-          {/each}
-          <label class="free"><span>UI font</span><input type="text" bind:value={draft.ui_font} oninput={commit} /></label>
+          <label class="free"><span>Workspace background</span>
+            <select bind:value={draft.ui.bg} onchange={commit}>
+              {#if !has(bgOptions, draft.ui.bg)}<option value={draft.ui.bg}>Custom</option>{/if}
+              {#each bgOptions as [label, val]}<option value={val}>{label}</option>{/each}
+            </select>
+          </label>
+          <label class="free"><span>Top bar</span>
+            <select bind:value={draft.ui.bar} onchange={commit}>
+              {#if !has(barOptions, draft.ui.bar)}<option value={draft.ui.bar}>Custom</option>{/if}
+              {#each barOptions as [label, val]}<option value={val}>{label}</option>{/each}
+            </select>
+          </label>
+          <label class="free"><span>UI font</span>
+            <select bind:value={draft.ui_font} onchange={commit}>
+              {#if !has(uiFonts, draft.ui_font)}<option value={draft.ui_font}>Custom</option>{/if}
+              {#each uiFonts as [label, val]}<option value={val}>{label}</option>{/each}
+            </select>
+          </label>
         </section>
 
         <section>
@@ -125,7 +170,12 @@
             <label class="sw"><input type="color" bind:value={draft.terminal.cursor} oninput={commit} /><span>Cursor</span></label>
           </div>
           <div class="two">
-            <label class="free grow"><span>Font family</span><input type="text" bind:value={draft.terminal.font_family} oninput={commit} /></label>
+            <label class="free grow"><span>Font family</span>
+              <select bind:value={draft.terminal.font_family} onchange={commit}>
+                {#if !has(termFonts, draft.terminal.font_family)}<option value={draft.terminal.font_family}>Custom</option>{/if}
+                {#each termFonts as [label, val]}<option value={val}>{label}</option>{/each}
+              </select>
+            </label>
             <label class="free size"><span>Size</span><input type="number" min="6" max="48" bind:value={draft.terminal.font_size} oninput={commit} /></label>
           </div>
           <h5>ANSI palette</h5>
@@ -227,7 +277,7 @@
   .ansi { display: flex; flex-wrap: wrap; gap: 8px; }
   .muted { opacity: 0.55; font-size: 12px; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; }
-  select { background: var(--field); border: 1px solid var(--border); color: var(--fg); border-radius: 6px; padding: 7px 8px; font: 12px system-ui; }
+  select { width: 100%; box-sizing: border-box; background: var(--field); border: 1px solid var(--border); color: var(--fg); border-radius: 6px; padding: 7px 8px; font: 12px system-ui; }
   .slider { display: flex; flex-direction: column; gap: 5px; font-size: 11px; opacity: 0.85; margin-top: 10px; }
   .slider input[type="range"] { width: 100%; accent-color: var(--accent); }
   .two { align-items: flex-end; }

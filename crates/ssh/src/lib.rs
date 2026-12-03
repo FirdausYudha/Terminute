@@ -63,7 +63,8 @@ enum Cmd {
     Close,
 }
 
-/// A live shell session. Drop it (or call [`Session::close`]) to disconnect.
+/// A live interactive shell. Drop it (or call [`Session::close`]) to end it; the
+/// underlying [`Connection`] stays up while any channel is open.
 pub struct Session {
     cmd_tx: mpsc::Sender<Cmd>,
 }
@@ -131,15 +132,21 @@ fn fingerprint(key: &PublicKeyOrCertificate) -> String {
     }
 }
 
-/// Connect, authenticate, and open an interactive PTY shell.
-///
-/// Returns the [`Session`] handle and a receiver of raw output bytes from the
-/// remote shell. `hostkey_tx` receives one [`HostKeyRequest`] during the
-/// handshake if the server key needs approval.
+/// An authenticated SSH connection. One transport multiplexes any number of
+/// channels — an interactive shell, SFTP, port-forward tunnels. Methods take
+/// `&self`; each spawned channel task holds an `Arc` clone, so the connection
+/// stays up as long as anything it opened is alive.
+pub struct Connection {
+    handle: Arc<client::Handle<Handler>>,
+}
+
+/// Connect and authenticate. `hostkey_tx` receives one [`HostKeyRequest`] during
+/// the handshake if the server key needs approval. Open a shell (or, later, SFTP
+/// / a forward) on the returned [`Connection`].
 pub async fn connect(
     params: SshParams,
     hostkey_tx: mpsc::Sender<HostKeyRequest>,
-) -> Result<(Session, mpsc::Receiver<Vec<u8>>), SshError> {
+) -> Result<Connection, SshError> {
     let config = Arc::new(client::Config {
         inactivity_timeout: Some(Duration::from_secs(3600)),
         ..Default::default()
@@ -167,56 +174,67 @@ pub async fn connect(
         return Err(SshError::AuthFailed);
     }
 
-    let mut channel = handle.channel_open_session().await?;
-    channel
-        .request_pty(
-            true,
-            "xterm-256color",
-            DEFAULT_COLS,
-            DEFAULT_ROWS,
-            0,
-            0,
-            &[],
-        )
-        .await?;
-    channel.request_shell(true).await?;
+    Ok(Connection {
+        handle: Arc::new(handle),
+    })
+}
 
-    let (cmd_tx, mut cmd_rx) = mpsc::channel::<Cmd>(64);
-    let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>(256);
+impl Connection {
+    /// Open an interactive PTY shell. Returns the [`Session`] handle and a
+    /// receiver of raw output bytes from the remote shell.
+    pub async fn open_shell(&self) -> Result<(Session, mpsc::Receiver<Vec<u8>>), SshError> {
+        let mut channel = self.handle.channel_open_session().await?;
+        channel
+            .request_pty(
+                true,
+                "xterm-256color",
+                DEFAULT_COLS,
+                DEFAULT_ROWS,
+                0,
+                0,
+                &[],
+            )
+            .await?;
+        channel.request_shell(true).await?;
 
-    tokio::spawn(async move {
-        // Keep `handle` alive for the life of the task so the connection stays up.
-        let _handle = handle;
-        loop {
-            tokio::select! {
-                msg = channel.wait() => match msg {
-                    Some(ChannelMsg::Data { data }) => {
-                        if out_tx.send(data.to_vec()).await.is_err() {
-                            break;
+        let (cmd_tx, mut cmd_rx) = mpsc::channel::<Cmd>(64);
+        let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>(256);
+        let keepalive = self.handle.clone();
+
+        tokio::spawn(async move {
+            // Hold the connection open for the life of this shell.
+            let _keepalive = keepalive;
+            loop {
+                tokio::select! {
+                    msg = channel.wait() => match msg {
+                        Some(ChannelMsg::Data { data }) => {
+                            if out_tx.send(data.to_vec()).await.is_err() {
+                                break;
+                            }
                         }
-                    }
-                    Some(ChannelMsg::ExtendedData { data, .. }) => {
-                        let _ = out_tx.send(data.to_vec()).await;
-                    }
-                    Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => break,
-                    _ => {}
-                },
-                cmd = cmd_rx.recv() => match cmd {
-                    Some(Cmd::Input(data)) => {
-                        if channel.data_bytes(data).await.is_err() {
-                            break;
+                        Some(ChannelMsg::ExtendedData { data, .. }) => {
+                            let _ = out_tx.send(data.to_vec()).await;
                         }
-                    }
-                    Some(Cmd::Resize { cols, rows }) => {
-                        let _ = channel.window_change(cols as u32, rows as u32, 0, 0).await;
-                    }
-                    Some(Cmd::Close) | None => break,
-                },
+                        Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => break,
+                        _ => {}
+                    },
+                    cmd = cmd_rx.recv() => match cmd {
+                        Some(Cmd::Input(data)) => {
+                            if channel.data_bytes(data).await.is_err() {
+                                break;
+                            }
+                        }
+                        Some(Cmd::Resize { cols, rows }) => {
+                            let _ = channel.window_change(cols as u32, rows as u32, 0, 0).await;
+                        }
+                        Some(Cmd::Close) | None => break,
+                    },
+                }
             }
-        }
-    });
+        });
 
-    Ok((Session { cmd_tx }, out_rx))
+        Ok((Session { cmd_tx }, out_rx))
+    }
 }
 
 #[cfg(test)]
@@ -248,7 +266,7 @@ mod tests {
             }
         });
 
-        let (session, mut out) = connect(
+        let conn = connect(
             SshParams {
                 host,
                 port,
@@ -259,6 +277,7 @@ mod tests {
         )
         .await
         .expect("connect");
+        let (session, mut out) = conn.open_shell().await.expect("open shell");
 
         let first = tokio::time::timeout(Duration::from_secs(10), out.recv())
             .await
