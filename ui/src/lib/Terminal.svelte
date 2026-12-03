@@ -5,6 +5,7 @@
   import { api, listen } from "./ipc.js";
   import { registerTerminal, xtermTheme, currentTheme } from "./appearance.js";
   import { registerTerm } from "./terminals.js";
+  import { routeInput } from "./state.js";
 
   export let sessionId;
   export let active = true;
@@ -47,7 +48,7 @@
 
     ro = new ResizeObserver(doFit);
     ro.observe(el);
-    term.onData((d) => sessionId && api.sshSend(sessionId, d).catch(() => {}));
+    term.onData((d) => sessionId && routeInput(sessionId, d));
 
     unlistenData = await listen("ssh-data", (e) => {
       if (e.payload.session_id === sessionId) term.write(new Uint8Array(e.payload.bytes));

@@ -1,28 +1,43 @@
-import { writable } from "svelte/store";
+import { writable, derived, get } from "svelte/store";
 import { api } from "./ipc.js";
+import { leaf, sessionsIn, mapLeaf, prune, setR } from "./layout.js";
 
 export const vaultState = writable({ unlocked: false, current: null, vaults: [] });
 export const hosts = writable([]); // HostMeta[]
 export const groups = writable([]); // Group[]
 
-// Open sessions (tabs). Each: { id, title }.
+// All open SSH connections: { id, title, hostId }.
 export const sessions = writable([]);
-export const activeSession = writable(null);
 
-// Hosts with a connect in flight: [{ id, name }]. Drives the sidebar spinner
-// and the "connecting…" overlay in the cmd area.
+// Tabs. Each workspace owns a split tree of sessions; a single-session tab is
+// just a one-leaf workspace. { id, layout: <tree>, focused: sessionId }.
+export const workspaces = writable([]);
+export const activeWs = writable(null);
+
+// Keystroke broadcast to every pane of the active workspace.
+export const broadcast = writable(false);
+// A workspace tab being dragged (drives the split drop zones).
+export const dragWs = writable(null);
+
+// The focused session of the active workspace. Read-only here; change it with
+// focusPane / selectWorkspaceByIndex / cycleWorkspace.
+export const activeSession = derived([workspaces, activeWs], ([$ws, $a]) => {
+  const w = $ws.find((x) => x.id === $a);
+  return w ? w.focused : null;
+});
+
+let _wid = 0; // workspace id counter
+let _nid = 0; // split-node id counter
+
+// Hosts with a connect in flight: [{ id, name }].
 export const connecting = writable([]);
 
-// Saved command snippets: [{ id, name, command }].
 export const snippets = writable([]);
-
 export async function refreshSnippets() {
   snippets.set(await api.snippetList());
 }
 
-// Active port forwards: ForwardMeta[].
 export const forwards = writable([]);
-
 export async function refreshForwards() {
   forwards.set(await api.forwardList());
 }
@@ -39,19 +54,112 @@ export async function refreshHosts() {
   groups.set(g);
 }
 
+// A new connection opens as its own single-pane workspace tab.
 export function addSession(session) {
   sessions.update((s) => [...s, session]);
-  activeSession.set(session.id);
+  const w = { id: `ws-${++_wid}`, layout: leaf(session.id), focused: session.id };
+  workspaces.update((list) => [...list, w]);
+  activeWs.set(w.id);
 }
 
+// Remove a session: prune it from its workspace, drop the workspace if it
+// empties, and keep a valid active workspace.
 export function removeSession(id) {
-  let next = null;
-  sessions.update((list) => {
-    const i = list.findIndex((s) => s.id === id);
-    const out = list.filter((s) => s.id !== id);
-    // Activate a neighbour when the closed tab was active.
-    next = out.length ? (out[i] || out[i - 1] || out[0]).id : null;
+  sessions.update((list) => list.filter((s) => s.id !== id));
+  workspaces.update((list) => {
+    const out = [];
+    for (const w of list) {
+      if (!sessionsIn(w.layout).includes(id)) {
+        out.push(w);
+        continue;
+      }
+      const pl = prune(w.layout, id);
+      if (!pl) continue; // workspace emptied
+      const focused = w.focused === id ? sessionsIn(pl)[0] : w.focused;
+      out.push({ ...w, layout: pl, focused });
+    }
     return out;
   });
-  activeSession.update((cur) => (cur === id ? next : cur));
+  activeWs.update((a) => {
+    const list = get(workspaces);
+    if (list.some((w) => w.id === a)) return a;
+    return list.length ? list[list.length - 1].id : null;
+  });
+}
+
+export function workspaceSessionIds(wsId) {
+  const w = get(workspaces).find((x) => x.id === wsId);
+  return w ? sessionsIn(w.layout) : [];
+}
+
+// Close a whole workspace tab (all of its sessions).
+export async function closeWorkspace(wsId) {
+  for (const sid of workspaceSessionIds(wsId)) {
+    await api.sshClose(sid).catch(() => {});
+    removeSession(sid);
+  }
+}
+
+// Focus a pane by session id; makes its workspace the active tab.
+export function focusPane(sid) {
+  const w = get(workspaces).find((x) => sessionsIn(x.layout).includes(sid));
+  if (!w) return;
+  workspaces.update((list) =>
+    list.map((x) => (x.id === w.id ? { ...x, focused: sid } : x)));
+  activeWs.set(w.id);
+}
+
+export function selectWorkspaceByIndex(i) {
+  const list = get(workspaces);
+  if (i >= 0 && i < list.length) activeWs.set(list[i].id);
+}
+
+export function cycleWorkspace(dir) {
+  const list = get(workspaces);
+  if (!list.length) return;
+  const i = list.findIndex((w) => w.id === get(activeWs));
+  activeWs.set(list[(i + dir + list.length) % list.length].id);
+}
+
+// Merge the dragged workspace into the pane showing `targetSid`.
+export function splitWith(targetSid, side, draggedWsId) {
+  const dragged = get(workspaces).find((w) => w.id === draggedWsId);
+  const target = get(workspaces).find((w) => sessionsIn(w.layout).includes(targetSid));
+  if (!dragged || !target || target.id === draggedWsId) return;
+  const dir = side === "left" || side === "right" ? "row" : "col";
+  const first = side === "left" || side === "top";
+  const insert = dragged.layout;
+  const newLayout = mapLeaf(target.layout, targetSid, (lf) => ({
+    t: "split",
+    id: ++_nid,
+    dir,
+    a: first ? insert : lf,
+    b: first ? lf : insert,
+    r: 0.5,
+  }));
+  const focus = sessionsIn(insert)[0];
+  workspaces.update((list) =>
+    list
+      .filter((w) => w.id !== draggedWsId)
+      .map((w) => (w.id === target.id ? { ...w, layout: newLayout, focused: focus } : w)));
+  activeWs.set(target.id);
+}
+
+export function setRatio(nodeId, r) {
+  const clamped = Math.min(0.9, Math.max(0.1, r));
+  workspaces.update((list) =>
+    list.map((w) => ({ ...w, layout: setR(w.layout, nodeId, clamped) })));
+}
+
+// Route keystrokes: broadcast to every pane of the active workspace when on.
+export function routeInput(sessionId, data) {
+  if (get(broadcast)) {
+    const w = get(workspaces).find((x) => sessionsIn(x.layout).includes(sessionId));
+    const ids = w ? sessionsIn(w.layout) : [];
+    if (ids.length > 1) {
+      for (const sid of ids) api.sshSend(sid, data).catch(() => {});
+      return;
+    }
+  }
+  api.sshSend(sessionId, data).catch(() => {});
 }

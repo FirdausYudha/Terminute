@@ -2,13 +2,13 @@
   import { onMount } from "svelte";
   import { get } from "svelte/store";
   import { api, listen, hasTauri } from "./lib/ipc.js";
-  import { vaultState, sessions, activeSession, hosts, addSession, removeSession, refreshVault, connecting } from "./lib/state.js";
+  import { vaultState, sessions, activeSession, hosts, addSession, removeSession, refreshVault, connecting, cycleWorkspace, selectWorkspaceByIndex } from "./lib/state.js";
   import Icon from "./lib/Icon.svelte";
   import VaultUnlock from "./lib/VaultUnlock.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import HostForm from "./lib/HostForm.svelte";
   import TabBar from "./lib/TabBar.svelte";
-  import Terminal from "./lib/Terminal.svelte";
+  import Panes from "./lib/Panes.svelte";
   import Settings from "./lib/Settings.svelte";
   import Snippets from "./lib/Snippets.svelte";
   import Sftp from "./lib/Sftp.svelte";
@@ -59,10 +59,7 @@
 
   // Hotkeys (Ctrl/Cmd based; chosen to avoid clashing with shell readline keys).
   function cycleTab(dir) {
-    const list = $sessions;
-    if (!list.length) return;
-    const i = list.findIndex((s) => s.id === $activeSession);
-    activeSession.set(list[(i + dir + list.length) % list.length].id);
+    cycleWorkspace(dir);
   }
   async function closeActive() {
     const id = $activeSession;
@@ -77,9 +74,7 @@
     if (e.key === "Tab") { e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); return; }
     if (/^[1-9]$/.test(e.key)) {
       e.preventDefault();
-      const list = $sessions;
-      const i = Number(e.key) - 1;
-      if (i < list.length) activeSession.set(list[i].id);
+      selectWorkspaceByIndex(Number(e.key) - 1);
       return;
     }
     if (e.shiftKey) {
@@ -248,11 +243,9 @@
             </div>
           </div>
         {/if}
-        {#each $sessions as s (s.id)}
-          <div class="pane" class:active={s.id === $activeSession}>
-            <Terminal sessionId={s.id} active={s.id === $activeSession} />
-          </div>
-        {/each}
+        {#if $sessions.length}
+          <Panes />
+        {/if}
       </div>
     </main>
   </div>
@@ -328,8 +321,6 @@
   .expand:hover { opacity: 1; background: rgba(108, 92, 231, 0.18); }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .panes { flex: 1; position: relative; }
-  .pane { position: absolute; inset: 0; padding: 8px; box-sizing: border-box; display: none; }
-  .pane.active { display: block; }
   .hint {
     position: absolute;
     inset: 0;
