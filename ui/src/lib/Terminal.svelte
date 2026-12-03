@@ -50,6 +50,26 @@
     ro.observe(el);
     term.onData((d) => sessionId && routeInput(sessionId, d));
 
+    // Ctrl+Shift+C copies the selection, Ctrl+Shift+V pastes. Returning false
+    // keeps the keys from reaching the shell (plain Ctrl+C stays SIGINT).
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== "keydown" || !e.ctrlKey || !e.shiftKey) return true;
+      const k = e.key.toLowerCase();
+      if (k === "c") {
+        const sel = term.getSelection();
+        if (sel) navigator.clipboard.writeText(sel).catch(() => {});
+        return false;
+      }
+      if (k === "v") {
+        navigator.clipboard
+          .readText()
+          .then((t) => t && sessionId && routeInput(sessionId, t))
+          .catch(() => {});
+        return false;
+      }
+      return true;
+    });
+
     unlistenData = await listen("ssh-data", (e) => {
       if (e.payload.session_id === sessionId) term.write(new Uint8Array(e.payload.bytes));
     });
