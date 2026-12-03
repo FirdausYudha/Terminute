@@ -6,8 +6,8 @@
 
 A personal SSH client for **Windows, Linux, and macOS** with a familiar workflow -
 host sidebar, tabbed sessions, SFTP, snippets - plus the things this project
-was built for: **custom backgrounds (PNG/JPEG/GIF), fully custom colors and
-fonts, and plain-file export of your saved hosts.**
+was built for: **custom backgrounds (PNG/JPEG/GIF/WebP/BMP), fully custom colors
+and fonts, and plain-file export of your saved hosts.**
 
 The core is **Rust**; the UI is a web frontend inside **[Tauri 2](https://tauri.app)**.
 Crate names are `terminute-*`.
@@ -44,7 +44,7 @@ ships the required WebView2 runtime; on Linux WebKitGTK is pulled in by the `.de
 ## Planned scope (v1)
 
 - Host manager: groups, tags, search, jump hosts; sessions in tabs and split panes.
-- Terminal: full color themes, custom fonts, custom backgrounds (PNG/JPEG/GIF).
+- Terminal: full color themes, custom fonts, custom backgrounds (PNG/JPEG/GIF/WebP/BMP).
 - Encrypted local vault for hosts, keys, and snippets.
 - Import from OpenSSH config; export to OpenSSH config, JSON, and CSV.
 - SFTP browser, port forwarding (local/remote/dynamic), snippets.

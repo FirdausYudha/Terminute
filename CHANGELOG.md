@@ -6,6 +6,22 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
 
 ## [Unreleased]
 
+### Added
+
+- **Split panes and workspace tabs**: split a session into multiple panes and
+  group sessions into workspaces (#8).
+- **Copy/paste in the terminal**: `Ctrl+Shift+C` copies the selection,
+  `Ctrl+Shift+V` pastes (#9).
+- **Branding**: Terminute app icon, favicon, and a sidebar logo mark (#11).
+- Background picker now accepts WebP and BMP alongside PNG, JPEG, and GIF.
+
+### Fixed
+
+- Custom background images failed to render on Windows (the Tauri asset protocol
+  returned 403 for files under `%APPDATA%`). Backgrounds are now served as
+  `data:` URLs, with the image type detected from magic bytes so a file saved
+  under the wrong extension still renders (#10).
+
 ### Added - Phase 4 (SFTP, snippets, port forwarding)
 
 - **SFTP file manager** (`terminute-ssh` + `russh-sftp`): browse, upload,
