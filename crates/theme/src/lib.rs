@@ -83,7 +83,10 @@ pub struct Tint {
 
 impl Default for Tint {
     fn default() -> Self {
-        Self { color: "#000000".into(), strength: 0.0 }
+        Self {
+            color: "#000000".into(),
+            strength: 0.0,
+        }
     }
 }
 
@@ -182,11 +185,23 @@ impl Theme {
     pub fn validate(&self) -> Result<(), String> {
         let t = &self.terminal;
         if t.ansi.len() != 16 {
-            return Err(format!("terminal palette must have 16 colours, got {}", t.ansi.len()));
+            return Err(format!(
+                "terminal palette must have 16 colours, got {}",
+                t.ansi.len()
+            ));
         }
         let mut solids = vec![
-            &self.ui.accent, &self.ui.panel, &self.ui.field, &self.ui.border, &self.ui.bar,
-            &self.ui.fg, &t.bg, &t.fg, &t.cursor, &t.selection, &self.background.tint.color,
+            &self.ui.accent,
+            &self.ui.panel,
+            &self.ui.field,
+            &self.ui.border,
+            &self.ui.bar,
+            &self.ui.fg,
+            &t.bg,
+            &t.fg,
+            &t.cursor,
+            &t.selection,
+            &self.background.tint.color,
         ];
         solids.extend(t.ansi.iter());
         for c in solids {
@@ -257,7 +272,8 @@ mod tests {
     #[test]
     fn presets_are_valid_and_roundtrip() {
         for p in presets() {
-            p.validate().unwrap_or_else(|e| panic!("{} invalid: {e}", p.name));
+            p.validate()
+                .unwrap_or_else(|e| panic!("{} invalid: {e}", p.name));
             let json = serde_json::to_string(&p).unwrap();
             let back: Theme = serde_json::from_str(&json).unwrap();
             assert_eq!(p, back);

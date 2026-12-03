@@ -3,6 +3,32 @@
 Short notes per phase: what was built, what was tested, what is uncertain, and
 the next decision. Newest first.
 
+## Phase 3 — Theming, background controls, export (built, 2026-12-03)
+
+Headline features landed. Default background is now a dark-blue gradient. Seven
+commits (M1–M7):
+
+- **Theme model (`terminute-theme`)** — one `appearance.json` (outside the vault)
+  holds app-chrome colors, terminal palette/font, UI font, and background
+  settings. Validation + 3 presets (Midnight, Daylight, High contrast). Tested.
+- **Export/import (`terminute-core`)** — shareable bundle (secrets stripped) or
+  encrypted backup (whole vault); import merges with fresh ids. Tested.
+- **Backend** — theme get/save/presets; `choose_background` (native dialog → copy
+  into app data → asset URL, 15 MB guard); `export_hosts`/`import_hosts`. Added
+  `tauri-plugin-dialog` + the `protocol-asset` feature + a scoped asset protocol.
+- **Frontend** — Settings panel (gear): live theming via CSS vars + xterm restyle
+  (full app chrome + terminal colors + fonts, preset picker); background controls
+  (image, fit/position, dim, blur, vignette, tint) rendered as `#bg`/`#tint`/
+  `#vignette` layers; export/import UI.
+
+**Verified by me:** `cargo test` (theme + core), `clippy -D warnings`, `fmt`,
+`npm run build`; app builds + launches. **Needs owner click-test:** Settings
+live edits, background image pick, export/import round-trip.
+
+**Deferred (noted):** per-host themes; font-file upload (family selection only);
+GIF pause-on-blur. **Next:** owner click-tests; Phase 4 (SFTP / snippets / port
+forwarding) after review.
+
 ## Phase 2 — Host vault + session UX (built, 2026-12-03)
 
 Turned the spike into a usable client. Seven small commits (M1–M7):

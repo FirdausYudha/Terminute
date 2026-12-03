@@ -339,7 +339,10 @@ mod tests {
         assert_eq!(dst.hosts.len(), 1);
         assert_eq!(dst.hosts[0].secret.as_deref(), Some("hunter2"));
         // re-ided, and the host still points at its imported group
-        assert_eq!(dst.hosts[0].group_id.as_deref(), Some(dst.groups[0].id.as_str()));
+        assert_eq!(
+            dst.hosts[0].group_id.as_deref(),
+            Some(dst.groups[0].id.as_str())
+        );
     }
 
     #[test]
@@ -358,6 +361,9 @@ mod tests {
         let imported = dst.hosts.iter().find(|h| h.id != before_host).unwrap();
         assert_ne!(imported.group_id.as_deref(), Some(before_group.as_str()));
         // the imported host points at the imported group, not the original
-        assert!(dst.groups.iter().any(|g| Some(g.id.as_str()) == imported.group_id.as_deref()));
+        assert!(dst
+            .groups
+            .iter()
+            .any(|g| Some(g.id.as_str()) == imported.group_id.as_deref()));
     }
 }

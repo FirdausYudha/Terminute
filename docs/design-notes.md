@@ -65,8 +65,12 @@ and the workspace each get their own, independent):
 - Guardrails: size warning for large files, GIF pause when unfocused / on
   battery saver, one-click "background off".
 
-Spike status: image + dim (opacity) + blur are wired from `config.json`.
-Vignette, fit/positioning, and tint are not built yet.
+Status (Phase 3, shipped): image (picked via native dialog, copied into app
+data, shown over the asset protocol), fit/positioning, dim (opacity), blur,
+vignette, and tint are all wired, live-editable in Settings and saved to
+`appearance.json`. One-click off = clear the image (the dark-blue gradient
+shows). Deferred: GIF pause-on-blur/battery (a CSS-background GIF can't be
+paused), large-file handling beyond the 15 MB reject.
 
 ## Decisions (resolved in Phase 2)
 
@@ -79,7 +83,10 @@ Vignette, fit/positioning, and tint are not built yet.
   the frontend sees a secret-free `HostMeta`. There is no master-password
   recovery by design.
 
-## Open decisions
+## Resolved (Phase 3)
 
-- Host export (Phase 3): metadata-only, or an encrypted bundle that includes
-  secrets. Leaning encrypted bundle, since the vault already holds secrets.
+- **Theming: full app theming.** App chrome (CSS-var seam) + terminal palette +
+  fonts, stored in `appearance.json` outside the vault; 3 bundled presets.
+- **Host export: both.** A shareable JSON with secrets stripped, or a
+  password-encrypted `.tvault` backup (the whole vault, same `cocoon` seal).
+  Import reads either and merges with fresh ids.

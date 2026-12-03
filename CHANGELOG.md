@@ -6,6 +6,21 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
 
 ## [Unreleased]
 
+### Added — Phase 3 (Theming, background, export)
+
+- `terminute-theme`: appearance model (app + terminal colors, fonts, background),
+  validation, bundled presets (Midnight, Daylight, High contrast).
+- `terminute-core`: host export/import — shareable (no secrets) or encrypted
+  backup; import merges with fresh ids.
+- Backend: theme get/save/presets, background image picker (native dialog, asset
+  protocol), export/import commands; `tauri-plugin-dialog`.
+- Settings panel: live full-app theming, background controls (image, fit,
+  position, dim, blur, vignette, tint), export/import.
+
+### Changed
+
+- Default background is a dark-blue gradient (no bundled image).
+
 ### Added — Phase 2 (Host vault + session UX)
 
 - Encrypted host vault (`terminute-core`): groups + hosts sealed with a master
