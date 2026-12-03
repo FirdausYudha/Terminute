@@ -64,7 +64,7 @@
 
     <label>Group
       <select bind:value={groupId}>
-        <option value="">— none —</option>
+        <option value="">- none -</option>
         {#each $groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
       </select>
     </label>
@@ -84,7 +84,7 @@
     <label>
       {authKind === "key" ? "Key passphrase" : "Password"}
       <input type="password" bind:value={secret}
-        placeholder={editing ? "•••• (unchanged)" : "optional — stored encrypted"} />
+        placeholder={editing ? "•••• (unchanged)" : "optional - stored encrypted"} />
     </label>
 
     {#if error}<div class="err">{error}</div>{/if}

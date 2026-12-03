@@ -1,20 +1,20 @@
 # Terminute
 
-A personal SSH client for **Windows, Linux, and macOS** with a familiar workflow —
-host sidebar, tabbed sessions, SFTP, snippets — plus the things this project
+A personal SSH client for **Windows, Linux, and macOS** with a familiar workflow -
+host sidebar, tabbed sessions, SFTP, snippets - plus the things this project
 was built for: **custom backgrounds (PNG/JPEG/GIF), fully custom colors and
 fonts, and plain-file export of your saved hosts.**
 
 The core is **Rust**; the UI is a web frontend inside **[Tauri 2](https://tauri.app)**.
 Crate names are `terminute-*`.
 
-Built from scratch — not a patched or reverse-engineered Termius. An original
+Built from scratch - not a patched or reverse-engineered Termius. An original
 app survives Termius updates and stays auditable. Clean-room notes:
 [docs/design-notes.md](docs/design-notes.md).
 
 ## Status
 
-**Phases 1–4 complete.** Working Tauri app with an encrypted host vault,
+**Phases 1-4 complete.** Working Tauri app with an encrypted host vault,
 multi-tab/multi-window SSH shells (`russh`), host-key trust-on-first-use,
 full theming + custom backgrounds, host export, and the Phase 4 power
 features: **SFTP file manager, port forwarding (local/remote/dynamic SOCKS5),
@@ -30,7 +30,7 @@ CI (`.github/workflows/release.yml`):
 | OS | Artifact |
 |----|----------|
 | Windows | `.msi` / `.exe` setup |
-| macOS | `.dmg` (universal — Apple Silicon + Intel) |
+| macOS | `.dmg` (universal - Apple Silicon + Intel) |
 | Linux | `.AppImage` and `.deb` |
 
 Builds are currently **unsigned**, so first launch shows a SmartScreen

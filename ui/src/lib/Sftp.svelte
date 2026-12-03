@@ -94,7 +94,7 @@
 <div class="backdrop" onclick={onClose}>
   <div class="card" onclick={(e) => e.stopPropagation()}>
     <header>
-      <strong>SFTP — {host.name}</strong>
+      <strong>SFTP - {host.name}</strong>
       <button class="x" onclick={onClose}>✕</button>
     </header>
 

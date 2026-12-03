@@ -10,7 +10,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
@@ -33,6 +33,7 @@ struct PendingHostKey {
 struct VaultState {
     vault: Vault,
     password: String,
+    name: String,
 }
 
 #[derive(Default)]
@@ -48,30 +49,89 @@ struct AppState {
 // Vault
 // ---------------------------------------------------------------------------
 
-fn vault_path(app: &AppHandle) -> PathBuf {
+/// Root folder holding one `<name>.dat` per vault.
+fn vaults_dir(app: &AppHandle) -> PathBuf {
     let dir = app
         .path()
         .app_data_dir()
-        .unwrap_or_else(|_| std::env::temp_dir());
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("vaults");
     let _ = std::fs::create_dir_all(&dir);
-    dir.join("vault.dat")
+    dir
 }
 
-fn persist(path: &Path, vs: &VaultState) -> Result<(), String> {
-    vs.vault.save(path, &vs.password).map_err(|e| e.to_string())
+/// Keep vault names to safe filename characters (no path traversal).
+fn sanitize_vault_name(name: &str) -> Result<String, String> {
+    let n = name.trim();
+    if n.is_empty() {
+        return Err("vault name cannot be empty".into());
+    }
+    if !n
+        .chars()
+        .all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_')
+    {
+        return Err("vault name may only contain letters, numbers, spaces, - and _".into());
+    }
+    Ok(n.to_string())
+}
+
+fn vault_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+    Ok(vaults_dir(app).join(format!("{}.dat", sanitize_vault_name(name)?)))
+}
+
+fn list_vault_names(app: &AppHandle) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(vaults_dir(app))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            (p.extension().and_then(|s| s.to_str()) == Some("dat"))
+                .then(|| p.file_stem().and_then(|s| s.to_str()).map(str::to_string))
+                .flatten()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// One-time move of a legacy single `vault.dat` into `vaults/default.dat`.
+fn migrate_legacy_vault(app: &AppHandle) {
+    let old = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("vault.dat");
+    if old.exists() {
+        let dest = vaults_dir(app).join("default.dat");
+        if !dest.exists() {
+            let _ = std::fs::rename(&old, &dest);
+        }
+    }
+}
+
+fn persist(app: &AppHandle, vs: &VaultState) -> Result<(), String> {
+    let path = vault_file(app, &vs.name)?;
+    vs.vault
+        .save(&path, &vs.password)
+        .map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
 struct VaultStatus {
-    exists: bool,
     unlocked: bool,
+    current: Option<String>,
+    vaults: Vec<String>,
 }
 
 #[tauri::command]
 async fn vault_status(app: AppHandle, state: State<'_, AppState>) -> Result<VaultStatus, String> {
+    migrate_legacy_vault(&app);
+    let guard = state.vault.lock().await;
     Ok(VaultStatus {
-        exists: vault_path(&app).exists(),
-        unlocked: state.vault.lock().await.is_some(),
+        unlocked: guard.is_some(),
+        current: guard.as_ref().map(|vs| vs.name.clone()),
+        vaults: list_vault_names(&app),
     })
 }
 
@@ -79,17 +139,22 @@ async fn vault_status(app: AppHandle, state: State<'_, AppState>) -> Result<Vaul
 async fn vault_create(
     app: AppHandle,
     state: State<'_, AppState>,
+    name: String,
     password: String,
 ) -> Result<(), String> {
-    let path = vault_path(&app);
+    if password.is_empty() {
+        return Err("password cannot be empty".into());
+    }
+    let path = vault_file(&app, &name)?;
     if path.exists() {
-        return Err("a vault already exists; unlock it instead".into());
+        return Err("a vault with that name already exists".into());
     }
     let vs = VaultState {
         vault: Vault::default(),
         password,
+        name: sanitize_vault_name(&name)?,
     };
-    persist(&path, &vs)?;
+    persist(&app, &vs)?;
     *state.vault.lock().await = Some(vs);
     Ok(())
 }
@@ -98,17 +163,42 @@ async fn vault_create(
 async fn vault_unlock(
     app: AppHandle,
     state: State<'_, AppState>,
+    name: String,
     password: String,
 ) -> Result<(), String> {
-    let path = vault_path(&app);
+    let path = vault_file(&app, &name)?;
     let vault = Vault::unlock(&path, &password).map_err(|e| e.to_string())?;
-    *state.vault.lock().await = Some(VaultState { vault, password });
+    *state.vault.lock().await = Some(VaultState {
+        vault,
+        password,
+        name: sanitize_vault_name(&name)?,
+    });
     Ok(())
 }
 
 #[tauri::command]
 async fn vault_lock(state: State<'_, AppState>) -> Result<(), String> {
     *state.vault.lock().await = None;
+    Ok(())
+}
+
+#[tauri::command]
+async fn vault_change_password(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    current: String,
+    new: String,
+) -> Result<(), String> {
+    if new.is_empty() {
+        return Err("new password cannot be empty".into());
+    }
+    let mut guard = state.vault.lock().await;
+    let vs = guard.as_mut().ok_or("vault is locked")?;
+    if current != vs.password {
+        return Err("current password is incorrect".into());
+    }
+    vs.password = new;
+    persist(&app, vs)?;
     Ok(())
 }
 
@@ -175,7 +265,7 @@ async fn host_save(
         auth: host.auth,
         secret,
     });
-    persist(&vault_path(&app), vs)?;
+    persist(&app, vs)?;
     Ok(id)
 }
 
@@ -184,10 +274,10 @@ async fn host_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> 
     let mut guard = state.vault.lock().await;
     let vs = guard.as_mut().ok_or("vault is locked")?;
     vs.vault.delete_host(&id);
-    persist(&vault_path(&app), vs)
+    persist(&app, vs)
 }
 
-/// Clone a saved host (secret included — it stays in the backend) under a new id
+/// Clone a saved host (secret included - it stays in the backend) under a new id
 /// and a "… copy" name. Returns the new id.
 #[tauri::command]
 async fn host_duplicate(
@@ -203,7 +293,7 @@ async fn host_duplicate(
         name: format!("{} copy", src.name),
         ..src
     });
-    persist(&vault_path(&app), vs)?;
+    persist(&app, vs)?;
     Ok(new_id)
 }
 
@@ -225,7 +315,7 @@ async fn group_save(
         id: group.id.unwrap_or_default(),
         name: group.name,
     });
-    persist(&vault_path(&app), vs)?;
+    persist(&app, vs)?;
     Ok(id)
 }
 
@@ -238,7 +328,7 @@ async fn group_delete(
     let mut guard = state.vault.lock().await;
     let vs = guard.as_mut().ok_or("vault is locked")?;
     vs.vault.delete_group(&id);
-    persist(&vault_path(&app), vs)
+    persist(&app, vs)
 }
 
 // ---------------------------------------------------------------------------
@@ -501,7 +591,7 @@ async fn ssh_hostkey_decision(
 }
 
 // ---------------------------------------------------------------------------
-// Appearance (theme + background) — not secret, stored outside the vault
+// Appearance (theme + background) - not secret, stored outside the vault
 // ---------------------------------------------------------------------------
 
 fn appearance_path(app: &AppHandle) -> PathBuf {
@@ -636,12 +726,12 @@ async fn import_hosts(
             .import_encrypted(&bytes, &pw)
             .map_err(|e| e.to_string())?;
     }
-    persist(&vault_path(&app), vs)?;
+    persist(&app, vs)?;
     Ok(true)
 }
 
 // ---------------------------------------------------------------------------
-// SFTP — a file manager over a dedicated connection to a saved host
+// SFTP - a file manager over a dedicated connection to a saved host
 // ---------------------------------------------------------------------------
 
 async fn get_sftp(state: &State<'_, AppState>, sftp_id: &str) -> Result<Arc<Sftp>, String> {
@@ -807,7 +897,7 @@ async fn sftp_close(state: State<'_, AppState>, sftp_id: String) -> Result<(), S
 }
 
 // ---------------------------------------------------------------------------
-// Port forwarding — local / remote / dynamic (SOCKS5), each on its own connection
+// Port forwarding - local / remote / dynamic (SOCKS5), each on its own connection
 // ---------------------------------------------------------------------------
 
 /// A forward request from the UI. Ports bind `127.0.0.1` in the ssh layer.
@@ -918,7 +1008,7 @@ async fn forward_remove(state: State<'_, AppState>, forward_id: String) -> Resul
 }
 
 // ---------------------------------------------------------------------------
-// Snippets — plain command snippets, not secret, stored outside the vault
+// Snippets - plain command snippets, not secret, stored outside the vault
 // ---------------------------------------------------------------------------
 
 fn snippets_path(app: &AppHandle) -> PathBuf {
@@ -990,6 +1080,7 @@ fn main() {
             vault_create,
             vault_unlock,
             vault_lock,
+            vault_change_password,
             host_list,
             group_list,
             host_save,

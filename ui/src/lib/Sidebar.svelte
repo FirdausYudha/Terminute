@@ -10,6 +10,7 @@
   export let onSettings;   // () => void
   export let onSnippets;   // () => void
   export let onForwards;   // () => void
+  export let onVaults;     // () => void
   export let onSftp;       // (hostMeta) => void
   export let onCollapse;   // () => void
   export let onResizeStart; // (MouseEvent) => void
@@ -20,18 +21,20 @@
 
   // Responsive action toolbar: square icon buttons that overflow into a "…" menu
   // when the sidebar is narrow.
-  const BTN = 34, GAP = 6;
+  const BTN = 32, GAP = 4, PAD = 20; // button px, gap px, .actions left+right padding
   let barW = 0;
   let ofOpen = false;
   $: actions = [
     { key: "host", label: "New host", title: "New host  (Ctrl+Shift+N)", icon: "plus", fn: () => onEdit(null), primary: true },
     { key: "window", label: "New window", title: "New window", icon: "monitor", fn: onNewWindow },
+    { key: "vaults", label: "Vaults", title: "Vaults: switch or change password", icon: "layers", fn: onVaults },
     { key: "lock", label: "Lock", title: "Lock vault  (Ctrl+Shift+L)", icon: "lock", fn: onLock },
     { key: "snippets", label: "Snippets", title: "Snippets", icon: "zap", fn: onSnippets },
     { key: "forwards", label: "Port forwarding", title: "Port forwarding", icon: "swap", fn: onForwards },
     { key: "settings", label: "Settings", title: "Settings  (Ctrl+,)", icon: "settings", fn: onSettings },
   ];
-  $: nFit = Math.max(1, Math.floor((barW + GAP) / (BTN + GAP)));
+  // clientWidth includes the row's own padding; subtract it for the usable width.
+  $: nFit = Math.max(1, Math.floor((barW - PAD + GAP) / (BTN + GAP)));
   $: showAll = actions.length <= nFit;
   $: inline = showAll ? actions : actions.slice(0, Math.max(1, nFit - 1));
   $: overflow = showAll ? [] : actions.slice(Math.max(1, nFit - 1));
@@ -145,7 +148,7 @@
       <div class="empty">No saved hosts yet.<br />Add one with the + button.</div>
     {/if}
   </div>
-  <div class="resizer" title="Drag to resize — drag fully left to collapse" onmousedown={onResizeStart}></div>
+  <div class="resizer" title="Drag to resize - drag fully left to collapse" onmousedown={onResizeStart}></div>
 </aside>
 
 {#if menu}
@@ -175,8 +178,8 @@
   .top { padding: 10px 10px 6px; display: flex; gap: 6px; align-items: center; }
   .iconbtn {
     flex: 0 0 auto;
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     display: grid;
     place-items: center;
     background: var(--field);

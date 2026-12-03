@@ -11,7 +11,7 @@ export function registerTerminal(fn) {
 }
 
 /** xterm ITheme from our terminal palette. Background stays transparent so the
- *  workspace background shows through — that's the whole point. */
+ *  workspace background shows through - that's the whole point. */
 export function xtermTheme(tt) {
   const a = tt.ansi;
   return {

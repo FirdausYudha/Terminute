@@ -12,6 +12,7 @@
   import Snippets from "./lib/Snippets.svelte";
   import Sftp from "./lib/Sftp.svelte";
   import Forwards from "./lib/Forwards.svelte";
+  import Vaults from "./lib/Vaults.svelte";
   import { loadTheme } from "./lib/appearance.js";
 
   let formOpen = false;
@@ -19,6 +20,7 @@
   let settingsOpen = false;
   let snippetsOpen = false;
   let forwardsOpen = false;
+  let vaultsOpen = false;
   let sftpHost = null;
   let sidebarOpen = true;
   let connectError = "";
@@ -127,7 +129,7 @@
       hkOpen = true;
     });
     await listen("ssh-hostkey-changed", (e) => {
-      connectError = `WARNING: host key changed — ${e.payload.fingerprint}`;
+      connectError = `WARNING: host key changed - ${e.payload.fingerprint}`;
     });
   });
 </script>
@@ -139,9 +141,9 @@
 <div id="vignette"></div>
 
 {#if !hasTauri}
-  <div class="hint">Not running inside Tauri — open the desktop app.</div>
+  <div class="hint">Not running inside Tauri - open the desktop app.</div>
 {:else if !$vaultState.unlocked}
-  <VaultUnlock exists={$vaultState.exists} />
+  <VaultUnlock vaults={$vaultState.vaults} />
 {:else}
   <div class="app" class:dragging>
     {#if sidebarOpen}
@@ -155,6 +157,7 @@
         onSettings={() => (settingsOpen = true)}
         onSnippets={() => (snippetsOpen = true)}
         onForwards={() => (forwardsOpen = true)}
+        onVaults={() => (vaultsOpen = true)}
         onSftp={(h) => (sftpHost = h)}
         onCollapse={() => (sidebarOpen = false)}
       />
@@ -206,6 +209,10 @@
 
   {#if forwardsOpen}
     <Forwards onClose={() => (forwardsOpen = false)} />
+  {/if}
+
+  {#if vaultsOpen}
+    <Vaults onClose={() => (vaultsOpen = false)} />
   {/if}
 
   {#if sftpHost}

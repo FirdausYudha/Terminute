@@ -1,7 +1,7 @@
 import { writable } from "svelte/store";
 import { api } from "./ipc.js";
 
-export const vaultState = writable({ exists: false, unlocked: false });
+export const vaultState = writable({ unlocked: false, current: null, vaults: [] });
 export const hosts = writable([]); // HostMeta[]
 export const groups = writable([]); // Group[]
 

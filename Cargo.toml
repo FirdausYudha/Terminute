@@ -5,6 +5,6 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.0.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "Unlicense"
 authors = ["Deus"]
 repository = "https://github.com/FirdausYudha/Terminute"

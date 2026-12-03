@@ -1,6 +1,6 @@
 //! `terminute-core`: the host vault and its model.
 //!
-//! Pure logic only — no UI and no network code. The whole vault is serialized
+//! Pure logic only - no UI and no network code. The whole vault is serialized
 //! to JSON and sealed with a master password into one encrypted blob (via
 //! `cocoon`: Argon2-class KDF + AEAD, so we never choose ciphers ourselves).
 //! Secrets live only inside the decrypted [`Vault`] held by the backend; the
@@ -64,7 +64,7 @@ pub struct Group {
     pub name: String,
 }
 
-/// A saved command snippet. Not secret — stored outside the vault in its own
+/// A saved command snippet. Not secret - stored outside the vault in its own
 /// plain JSON file (like the appearance theme).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Snippet {
@@ -249,7 +249,7 @@ impl Vault {
     }
 
     /// An encrypted backup: the whole vault (secrets included) sealed with a
-    /// password — the same seal as on-disk storage.
+    /// password - the same seal as on-disk storage.
     pub fn export_encrypted(&self, password: &str) -> Result<Vec<u8>, VaultError> {
         self.encrypt(password)
     }
@@ -331,7 +331,7 @@ mod tests {
         let metas = sample().metas();
         assert_eq!(metas[0].auth_kind, "password");
         assert!(metas[0].has_secret);
-        // HostMeta has no `secret` field at all — this is the frontend's view.
+        // HostMeta has no `secret` field at all - this is the frontend's view.
         let json = serde_json::to_string(&metas[0]).unwrap();
         assert!(!json.contains("hunter2"));
     }

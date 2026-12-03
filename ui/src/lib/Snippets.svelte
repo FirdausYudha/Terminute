@@ -30,7 +30,7 @@
 
   function run(s) {
     const id = $activeSession;
-    if (!id) { msg = "Open a terminal first — snippets run in the active tab."; return; }
+    if (!id) { msg = "Open a terminal first - snippets run in the active tab."; return; }
     const cmd = s.command.endsWith("\n") ? s.command : s.command + "\n";
     api.sshSend(id, cmd).catch((e) => (msg = String(e)));
     onClose();

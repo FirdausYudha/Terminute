@@ -6,7 +6,7 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
 
 ## [Unreleased]
 
-### Added — Phase 4 (SFTP, snippets, port forwarding)
+### Added - Phase 4 (SFTP, snippets, port forwarding)
 
 - **SFTP file manager** (`terminute-ssh` + `russh-sftp`): browse, upload,
   download, rename, delete, and make directories over a dedicated connection to
@@ -25,11 +25,11 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
   collapsible sidebar, host right-click menu (Connect/SFTP/Edit/Duplicate/Delete),
   and dropdowns for background / top bar / UI font / terminal font in Settings.
 
-### Added — Phase 3 (Theming, background, export)
+### Added - Phase 3 (Theming, background, export)
 
 - `terminute-theme`: appearance model (app + terminal colors, fonts, background),
   validation, bundled presets (Midnight, Daylight, High contrast).
-- `terminute-core`: host export/import — shareable (no secrets) or encrypted
+- `terminute-core`: host export/import - shareable (no secrets) or encrypted
   backup; import merges with fresh ids.
 - Backend: theme get/save/presets, background image picker (native dialog, asset
   protocol), export/import commands; `tauri-plugin-dialog`.
@@ -40,7 +40,7 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
 
 - Default background is a dark-blue gradient (no bundled image).
 
-### Added — Phase 2 (Host vault + session UX)
+### Added - Phase 2 (Host vault + session UX)
 
 - Encrypted host vault (`terminute-core`): groups + hosts sealed with a master
   password (`cocoon`); secret-free `HostMeta` view for the UI.
@@ -52,14 +52,14 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
   new-window button.
 - CI builds the frontend and installs Tauri's Linux deps before cargo.
 
-### Added — Phase 1 (Spike)
+### Added - Phase 1 (Spike)
 
 - `terminute-ssh`: async `russh` wrapper (password/key auth, PTY shell, output
   stream, host-key TOFU via a caller-owned callback).
 - Tauri shell bridging the UI to SSH; xterm.js terminal over a configurable
   background layer. Integration test against a real server (env-gated).
 
-### Added — Phase 0 (Foundations)
+### Added - Phase 0 (Foundations)
 
 - Cargo workspace with stub crates: `terminute-core`, `terminute-ssh`,
   `terminute-theme`, `terminute-app`.

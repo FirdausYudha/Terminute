@@ -7,7 +7,7 @@ each release. This is a practical guide, not legal advice.
 ## Clean-room statement
 
 This project is designed from general SSH-client conventions only. Nothing is
-decompiled, traced, pixel-matched, or copied from Termius — no code, assets,
+decompiled, traced, pixel-matched, or copied from Termius - no code, assets,
 strings, CSS, icons, color palettes, or wording. Wireframes and specs are
 original.
 
@@ -24,8 +24,8 @@ original.
 | Icons | [Lucide](https://lucide.dev) | ISC | planned (Phase 1+) |
 | Terminal font | JetBrains Mono | OFL-1.1 | planned |
 | UI font | Inter | OFL-1.1 | planned |
-| Color palette | original | — | TODO (Phase 3) |
-| App logo/icon | original | — | TODO |
+| Color palette | original | - | TODO (Phase 3) |
+| App logo/icon | original | - | TODO |
 
 Update this table as real assets are added; every row names a source and
 license before it ships.
@@ -78,7 +78,7 @@ paused), large-file handling beyond the 15 MB reject.
   xterm.js from npm.
 - **Vault format: one encrypted file.** `vault.dat` in the app data dir, the
   whole vault (groups + hosts + secrets) sealed with a master password via the
-  `cocoon` crate (pbkdf2 KDF + ChaCha20-Poly1305/AES-GCM — no hand-rolled
+  `cocoon` crate (pbkdf2 KDF + ChaCha20-Poly1305/AES-GCM - no hand-rolled
   crypto). Secrets are decrypted only in the backend and never sent to the UI;
   the frontend sees a secret-free `HostMeta`. There is no master-password
   recovery by design.
@@ -97,12 +97,12 @@ paused), large-file handling beyond the 15 MB reject.
   `Connection` holding an `Arc<Handle>`; shells, SFTP, and forwards are opened on
   it (russh channel methods take `&self`). SFTP and forwards each use their own
   dedicated connection, re-resolving credentials from the backend vault.
-- **SFTP: full file manager** via `russh-sftp` (not hand-rolled — the SFTP packet
+- **SFTP: full file manager** via `russh-sftp` (not hand-rolled - the SFTP packet
   protocol is large). Whole-file `read`/`write` for transfers for now (large
   files buffer in memory; stream later if needed).
 - **Port forwarding: local + remote + dynamic (SOCKS5).** SOCKS5 CONNECT (no
   auth) is hand-parsed (~60 lines, no dependency). **All listeners bind
-  `127.0.0.1`** — tunnels are never exposed to the LAN; remote forwards bind the
+  `127.0.0.1`** - tunnels are never exposed to the LAN; remote forwards bind the
   server's loopback (widening needs `GatewayPorts` on the server).
 - **Snippets: global**, in a plain `snippets.json` outside the vault (not secret).
   Per-host snippets deferred.

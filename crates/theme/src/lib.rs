@@ -1,4 +1,4 @@
-//! `terminute-theme`: the appearance model — colors, fonts, and background.
+//! `terminute-theme`: the appearance model - colors, fonts, and background.
 //!
 //! Pure data + validation + bundled presets; no UI. The whole thing serializes
 //! to one `appearance.json` outside the vault (themes are not secret). Every
@@ -204,7 +204,7 @@ impl Default for Theme {
 }
 
 /// A colour is accepted if it looks like a hex (`#rgb`/`#rrggbb`/`#rrggbbaa`)
-/// or a `rgb(...)`/`rgba(...)` function. Lenient on purpose — the UI, not this,
+/// or a `rgb(...)`/`rgba(...)` function. Lenient on purpose - the UI, not this,
 /// is the colour picker; this only catches obvious garbage.
 fn is_color(s: &str) -> bool {
     let s = s.trim();
@@ -245,7 +245,7 @@ impl Theme {
             }
         }
         if !(6..=48).contains(&t.font_size) {
-            return Err(format!("font size {} out of range (6–48)", t.font_size));
+            return Err(format!("font size {} out of range (6-48)", t.font_size));
         }
         let s = &self.sidebar;
         for (name, v, hi) in [
@@ -254,7 +254,7 @@ impl Theme {
             ("blur", s.blur, 40.0),
         ] {
             if !(0.0..=hi).contains(&v) {
-                return Err(format!("sidebar {name} {v} out of range (0–{hi})"));
+                return Err(format!("sidebar {name} {v} out of range (0-{hi})"));
             }
         }
         Ok(())
@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn partial_json_fills_defaults() {
-        // Only a name — everything else must default.
+        // Only a name - everything else must default.
         let t: Theme = serde_json::from_str(r#"{"name":"mine"}"#).unwrap();
         assert_eq!(t.name, "mine");
         assert_eq!(t.terminal.ansi.len(), 16);

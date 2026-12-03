@@ -189,11 +189,11 @@
         {#if draft.sidebar}
           <section>
             <h4>Sidebar glass</h4>
-            <label class="slider"><span>Opacity (higher = solid) — {draft.sidebar.opacity.toFixed(2)}</span>
+            <label class="slider"><span>Opacity (higher = solid) - {draft.sidebar.opacity.toFixed(2)}</span>
               <input type="range" min="0" max="1" step="0.02" bind:value={draft.sidebar.opacity} oninput={commit} /></label>
-            <label class="slider"><span>Dim — {draft.sidebar.dim.toFixed(2)}</span>
+            <label class="slider"><span>Dim - {draft.sidebar.dim.toFixed(2)}</span>
               <input type="range" min="0" max="1" step="0.02" bind:value={draft.sidebar.dim} oninput={commit} /></label>
-            <label class="slider"><span>Blur — {draft.sidebar.blur}px</span>
+            <label class="slider"><span>Blur - {draft.sidebar.blur}px</span>
               <input type="range" min="0" max="40" step="1" bind:value={draft.sidebar.blur} oninput={commit} /></label>
           </section>
         {/if}
@@ -228,15 +228,15 @@
 
         <section>
           <h4>Effects</h4>
-          <label class="slider"><span>Dim (image opacity) — {draft.background.opacity.toFixed(2)}</span>
+          <label class="slider"><span>Dim (image opacity) - {draft.background.opacity.toFixed(2)}</span>
             <input type="range" min="0" max="1" step="0.05" bind:value={draft.background.opacity} oninput={commit} /></label>
-          <label class="slider"><span>Blur — {draft.background.blur}px</span>
+          <label class="slider"><span>Blur - {draft.background.blur}px</span>
             <input type="range" min="0" max="20" step="1" bind:value={draft.background.blur} oninput={commit} /></label>
-          <label class="slider"><span>Vignette — {draft.background.vignette.toFixed(2)}</span>
+          <label class="slider"><span>Vignette - {draft.background.vignette.toFixed(2)}</span>
             <input type="range" min="0" max="1" step="0.05" bind:value={draft.background.vignette} oninput={commit} /></label>
           <div class="two">
             <label class="sw"><input type="color" bind:value={draft.background.tint.color} oninput={commit} /><span>Tint</span></label>
-            <label class="slider grow"><span>Tint strength — {draft.background.tint.strength.toFixed(2)}</span>
+            <label class="slider grow"><span>Tint strength - {draft.background.tint.strength.toFixed(2)}</span>
               <input type="range" min="0" max="1" step="0.05" bind:value={draft.background.tint.strength} oninput={commit} /></label>
           </div>
         </section>

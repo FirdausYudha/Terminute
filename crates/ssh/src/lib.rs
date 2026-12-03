@@ -161,7 +161,7 @@ fn fingerprint(key: &PublicKeyOrCertificate) -> String {
 }
 
 /// An authenticated SSH connection. One transport multiplexes any number of
-/// channels — an interactive shell, SFTP, port-forward tunnels. Methods take
+/// channels - an interactive shell, SFTP, port-forward tunnels. Methods take
 /// `&self`; each spawned channel task holds an `Arc` clone, so the connection
 /// stays up as long as anything it opened is alive.
 pub struct Connection {
@@ -473,7 +473,7 @@ async fn socks5_connect_target(sock: &mut TcpStream) -> std::io::Result<(String,
         _ => return Err(bad("bad address type")),
     };
     let port = sock.read_u16().await?;
-    // Success reply (BND.ADDR 0.0.0.0:0 — clients ignore it for CONNECT).
+    // Success reply (BND.ADDR 0.0.0.0:0 - clients ignore it for CONNECT).
     sock.write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
         .await?;
     Ok((host, port))

@@ -6,9 +6,11 @@ export const hasTauri = !!invoke;
 
 export const api = {
   vaultStatus: () => invoke("vault_status"),
-  vaultCreate: (password) => invoke("vault_create", { password }),
-  vaultUnlock: (password) => invoke("vault_unlock", { password }),
+  vaultCreate: (name, password) => invoke("vault_create", { name, password }),
+  vaultUnlock: (name, password) => invoke("vault_unlock", { name, password }),
   vaultLock: () => invoke("vault_lock"),
+  vaultChangePassword: (current, next) =>
+    invoke("vault_change_password", { current, new: next }),
 
   hostList: () => invoke("host_list"),
   groupList: () => invoke("group_list"),
