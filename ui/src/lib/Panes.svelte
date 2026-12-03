@@ -1,0 +1,206 @@
+<script>
+  import Terminal from "./Terminal.svelte";
+  import { api } from "./ipc.js";
+  import {
+    sessions,
+    workspaces,
+    activeWs,
+    dragWs,
+    focusPane,
+    splitWith,
+    setRatio,
+    removeSession,
+  } from "./state.js";
+  import { computeRects } from "./layout.js";
+
+  let boxEl;
+  // Active workspace's tree drives which terminals show and where. Every
+  // session stays mounted (scrollback survives); off-workspace ones are hidden.
+  $: ws = $workspaces.find((w) => w.id === $activeWs) || null;
+  $: root = ws ? ws.layout : null;
+  $: geo = root ? computeRects(root) : { rects: {}, dividers: [] };
+  $: rects = geo.rects;
+  $: dividers = geo.dividers;
+  $: focusedSid = ws ? ws.focused : null;
+  $: isSplit = !!root && root.t === "split";
+
+  $: if (!$dragWs) hoverPane = null;
+
+  async function closePane(sid) {
+    await api.sshClose(sid).catch(() => {});
+    removeSession(sid);
+  }
+
+  // --- divider resize ---
+  let drag = null;
+  function startResize(e, d) {
+    const r = boxEl.getBoundingClientRect();
+    drag = { d, cl: r.left, ct: r.top, cw: r.width, ch: r.height };
+    e.preventDefault();
+  }
+  function onMove(e) {
+    if (!drag) return;
+    const { d, cl, ct, cw, ch } = drag;
+    const ratio =
+      d.dir === "row"
+        ? (e.clientX - cl - (d.box.x / 100) * cw) / ((d.box.w / 100) * cw)
+        : (e.clientY - ct - (d.box.y / 100) * ch) / ((d.box.h / 100) * ch);
+    setRatio(d.id, ratio);
+  }
+  function onUp() {
+    drag = null;
+  }
+
+  function divStyle(d) {
+    const b = d.box;
+    if (d.dir === "row") {
+      const x = b.x + b.w * d.r;
+      return `left:calc(${x}% - 3px); top:${b.y}%; width:6px; height:${b.h}%; cursor:col-resize`;
+    }
+    const y = b.y + b.h * d.r;
+    return `top:calc(${y}% - 3px); left:${b.x}%; height:6px; width:${b.w}%; cursor:row-resize`;
+  }
+
+  // --- drag a tab onto a pane to split; the preview shows where it lands ---
+  let hoverPane = null;
+  let hoverSide = "right";
+
+  function sideFromEvent(e, el) {
+    const r = el.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width;
+    const py = (e.clientY - r.top) / r.height;
+    const d = [
+      ["left", px],
+      ["right", 1 - px],
+      ["top", py],
+      ["bottom", 1 - py],
+    ].sort((a, b) => a[1] - b[1]);
+    return d[0][0];
+  }
+  function onDragOver(e, sid) {
+    e.preventDefault();
+    hoverPane = sid;
+    hoverSide = sideFromEvent(e, e.currentTarget);
+  }
+  function onDrop(e, sid) {
+    e.preventDefault();
+    const dropped = $dragWs;
+    const side = sideFromEvent(e, e.currentTarget);
+    dragWs.set(null);
+    hoverPane = null;
+    if (!dropped) return;
+    splitWith(sid, side, dropped);
+  }
+  function previewStyle(side) {
+    switch (side) {
+      case "left": return "left:0; top:0; width:50%; height:100%";
+      case "right": return "left:50%; top:0; width:50%; height:100%";
+      case "top": return "left:0; top:0; width:100%; height:50%";
+      default: return "left:0; top:50%; width:100%; height:50%";
+    }
+  }
+</script>
+
+<svelte:window onpointermove={onMove} onpointerup={onUp} />
+
+<div class="panes-box" class:resizing={!!drag} bind:this={boxEl}>
+  {#each $sessions as s (s.id)}
+    {@const r = rects[s.id]}
+    <div
+      class="pane"
+      class:split={isSplit}
+      class:focused={isSplit && s.id === focusedSid}
+      style={r ? `left:${r.x}%; top:${r.y}%; width:${r.w}%; height:${r.h}%` : "display:none"}
+      onpointerdown={() => r && focusPane(s.id)}
+    >
+      {#if isSplit}
+        <div class="phead">
+          <span class="ptitle">{s.title}</span>
+          <button
+            class="pclose"
+            title="Close this pane"
+            onclick={(e) => { e.stopPropagation(); closePane(s.id); }}
+          >✕</button>
+        </div>
+      {/if}
+      <div class="pbody">
+        <Terminal sessionId={s.id} active={!!r && s.id === focusedSid} />
+      </div>
+      {#if $dragWs && r && $dragWs !== $activeWs}
+        <div
+          class="drop"
+          ondragover={(e) => onDragOver(e, s.id)}
+          ondrop={(e) => onDrop(e, s.id)}
+        >
+          {#if hoverPane === s.id}
+            <div class="preview" style={previewStyle(hoverSide)}></div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/each}
+
+  {#each dividers as d (d.id)}
+    <div class="divider" style={divStyle(d)} onpointerdown={(e) => startResize(e, d)}></div>
+  {/each}
+</div>
+
+<style>
+  .panes-box { position: relative; width: 100%; height: 100%; }
+  .panes-box.resizing { user-select: none; }
+  .pane {
+    position: absolute;
+    overflow: hidden;
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+  }
+  .pane.split { border-color: var(--border); }
+  .pane.focused { border-color: var(--accent); }
+  .phead {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 24px;
+    padding: 0 4px 0 8px;
+    font-size: 11px;
+    opacity: 0.8;
+  }
+  .ptitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pclose {
+    background: none;
+    border: 0;
+    color: var(--fg);
+    opacity: 0.5;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 2px 4px;
+    line-height: 1;
+    border-radius: 4px;
+  }
+  .pclose:hover { opacity: 1; background: #3a1e1e; color: #ffd7d7; }
+  .pbody { flex: 1; min-height: 0; position: relative; }
+  .divider {
+    position: absolute;
+    z-index: 4;
+    background: transparent;
+  }
+  .divider:hover { background: rgba(108, 92, 231, 0.35); }
+  .drop {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+  }
+  .preview {
+    position: absolute;
+    background: rgba(108, 92, 231, 0.3);
+    border: 2px solid var(--accent);
+    box-sizing: border-box;
+    pointer-events: none;
+    transition: all 0.08s ease;
+  }
+</style>

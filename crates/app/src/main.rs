@@ -1068,6 +1068,7 @@ async fn window_new(app: AppHandle) -> Result<(), String> {
     WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
         .title("Terminute")
         .inner_size(1000.0, 700.0)
+        .disable_drag_drop_handler() // let the page's own HTML5 drag-drop (split panes) work
         .build()
         .map_err(|e| e.to_string())?;
     Ok(())
