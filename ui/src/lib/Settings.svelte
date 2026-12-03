@@ -1,12 +1,41 @@
 <script>
   import { api } from "./ipc.js";
   import { currentTheme, updateTheme } from "./appearance.js";
+  import { refreshHosts } from "./state.js";
 
   export let onClose;
 
   let tab = "appearance";
   let draft = structuredClone(currentTheme() || {});
   let presets = [];
+
+  let backupPw = "";
+  let importPw = "";
+  let msg = "";
+
+  async function doExport(withSecrets) {
+    msg = "";
+    try {
+      const saved = await api.exportHosts(withSecrets, withSecrets ? backupPw : null);
+      msg = saved ? "Exported." : "Cancelled.";
+    } catch (e) {
+      msg = String(e);
+    }
+  }
+  async function doImport() {
+    msg = "";
+    try {
+      const imported = await api.importHosts(importPw || null);
+      if (imported) {
+        await refreshHosts();
+        msg = "Imported.";
+      } else {
+        msg = "Cancelled.";
+      }
+    } catch (e) {
+      msg = String(e);
+    }
+  }
 
   api.themePresets().then((p) => (presets = p)).catch(() => {});
 
@@ -151,7 +180,22 @@
         </section>
       {/if}
       {#if tab === "backup"}
-        <section><p class="muted">Export / import.</p></section>
+        <section>
+          <h4>Export</h4>
+          <button class="preset" onclick={() => doExport(false)}>Export hosts (no secrets)</button>
+          <div class="two" style="margin-top:10px; align-items:flex-end">
+            <label class="free grow"><span>Backup password</span>
+              <input type="password" bind:value={backupPw} placeholder="required for encrypted" /></label>
+            <button class="preset" onclick={() => doExport(true)}>Encrypted backup</button>
+          </div>
+        </section>
+        <section>
+          <h4>Import</h4>
+          <label class="free"><span>Password (if encrypted backup)</span>
+            <input type="password" bind:value={importPw} /></label>
+          <button class="preset" style="margin-top:10px" onclick={doImport}>Import from file…</button>
+        </section>
+        {#if msg}<p class="muted">{msg}</p>{/if}
       {/if}
     </div>
   </div>
