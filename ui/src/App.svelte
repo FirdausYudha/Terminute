@@ -1,7 +1,8 @@
 <script>
   import { onMount } from "svelte";
   import { api, listen, hasTauri } from "./lib/ipc.js";
-  import { vaultState, sessions, activeSession, addSession, refreshVault, connecting } from "./lib/state.js";
+  import { vaultState, sessions, activeSession, addSession, removeSession, refreshVault, connecting } from "./lib/state.js";
+  import Icon from "./lib/Icon.svelte";
   import VaultUnlock from "./lib/VaultUnlock.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import HostForm from "./lib/HostForm.svelte";
@@ -9,14 +10,77 @@
   import Terminal from "./lib/Terminal.svelte";
   import Settings from "./lib/Settings.svelte";
   import Snippets from "./lib/Snippets.svelte";
+  import Sftp from "./lib/Sftp.svelte";
+  import Forwards from "./lib/Forwards.svelte";
   import { loadTheme } from "./lib/appearance.js";
 
   let formOpen = false;
   let formHost = null;
   let settingsOpen = false;
   let snippetsOpen = false;
+  let forwardsOpen = false;
+  let sftpHost = null;
   let sidebarOpen = true;
   let connectError = "";
+
+  // Resizable sidebar: width persisted; drag fully left to collapse.
+  let sidebarWidth = 240;
+  let dragging = false;
+  try {
+    const w = Number(localStorage.getItem("sidebarWidth"));
+    if (w >= 180 && w <= 460) sidebarWidth = w;
+  } catch (_) {}
+
+  function startResize(e) { dragging = true; e.preventDefault(); }
+  function onMouseMove(e) {
+    if (!dragging) return;
+    const w = e.clientX;
+    if (w < 150) {
+      sidebarOpen = false;
+      dragging = false;
+    } else {
+      sidebarWidth = Math.min(460, Math.max(180, w));
+    }
+  }
+  function onMouseUp() {
+    if (!dragging) return;
+    dragging = false;
+    try { localStorage.setItem("sidebarWidth", String(sidebarWidth)); } catch (_) {}
+  }
+
+  // Hotkeys (Ctrl/Cmd based; chosen to avoid clashing with shell readline keys).
+  function cycleTab(dir) {
+    const list = $sessions;
+    if (!list.length) return;
+    const i = list.findIndex((s) => s.id === $activeSession);
+    activeSession.set(list[(i + dir + list.length) % list.length].id);
+  }
+  async function closeActive() {
+    const id = $activeSession;
+    if (!id) return;
+    await api.sshClose(id).catch(() => {});
+    removeSession(id);
+  }
+  function onKey(e) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    if (e.key === ",") { e.preventDefault(); settingsOpen = true; return; }
+    if (e.key === "Tab") { e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); return; }
+    if (/^[1-9]$/.test(e.key)) {
+      e.preventDefault();
+      const list = $sessions;
+      const i = Number(e.key) - 1;
+      if (i < list.length) activeSession.set(list[i].id);
+      return;
+    }
+    if (e.shiftKey) {
+      switch (e.key.toLowerCase()) {
+        case "n": e.preventDefault(); openForm(null); break;
+        case "w": e.preventDefault(); closeActive(); break;
+        case "b": e.preventDefault(); sidebarOpen = !sidebarOpen; break;
+        case "l": e.preventDefault(); lock(); break;
+      }
+    }
+  }
 
   let hkOpen = false;
   let hkFp = "";
@@ -68,6 +132,8 @@
   });
 </script>
 
+<svelte:window onmousemove={onMouseMove} onmouseup={onMouseUp} onkeydown={onKey} />
+
 <div id="bg"></div>
 <div id="tint"></div>
 <div id="vignette"></div>
@@ -77,19 +143,25 @@
 {:else if !$vaultState.unlocked}
   <VaultUnlock exists={$vaultState.exists} />
 {:else}
-  <div class="app">
+  <div class="app" class:dragging>
     {#if sidebarOpen}
       <Sidebar
+        width={sidebarWidth}
+        onResizeStart={startResize}
         onConnect={openHost}
         onEdit={openForm}
         onLock={lock}
         onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
         onSettings={() => (settingsOpen = true)}
         onSnippets={() => (snippetsOpen = true)}
+        onForwards={() => (forwardsOpen = true)}
+        onSftp={(h) => (sftpHost = h)}
         onCollapse={() => (sidebarOpen = false)}
       />
     {:else}
-      <button class="expand" title="Show sidebar" onclick={() => (sidebarOpen = true)}>›</button>
+      <button class="expand" title="Show sidebar  (Ctrl+Shift+B)" onclick={() => (sidebarOpen = true)}>
+        <Icon name="chevron-right" />
+      </button>
     {/if}
     <main>
       {#if $sessions.length}
@@ -132,6 +204,14 @@
     <Snippets onClose={() => (snippetsOpen = false)} />
   {/if}
 
+  {#if forwardsOpen}
+    <Forwards onClose={() => (forwardsOpen = false)} />
+  {/if}
+
+  {#if sftpHost}
+    <Sftp host={sftpHost} onClose={() => (sftpHost = null)} />
+  {/if}
+
   {#if hkOpen}
     <div class="modal">
       <div class="card">
@@ -149,17 +229,20 @@
 
 <style>
   .app { display: flex; height: 100%; position: relative; z-index: 1; }
+  .app.dragging { user-select: none; cursor: col-resize; }
   .expand {
     flex: 0 0 auto;
-    width: 22px;
+    width: 24px;
     height: 100%;
-    background: rgba(20, 20, 28, 0.82);
+    display: grid;
+    place-items: center;
+    background: var(--sidebar-bg, rgba(20, 20, 28, 0.82));
+    backdrop-filter: blur(var(--sidebar-blur, 6px));
     border: 0;
     border-right: 1px solid var(--border);
     color: var(--fg);
-    opacity: 0.7;
+    opacity: 0.8;
     cursor: pointer;
-    font-size: 15px;
   }
   .expand:hover { opacity: 1; background: rgba(108, 92, 231, 0.18); }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }

@@ -20,6 +20,13 @@ export async function refreshSnippets() {
   snippets.set(await api.snippetList());
 }
 
+// Active port forwards: ForwardMeta[].
+export const forwards = writable([]);
+
+export async function refreshForwards() {
+  forwards.set(await api.forwardList());
+}
+
 export async function refreshVault() {
   const st = await api.vaultStatus();
   vaultState.set(st);

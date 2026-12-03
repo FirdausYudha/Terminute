@@ -3,6 +3,43 @@
 Short notes per phase: what was built, what was tested, what is uncertain, and
 the next decision. Newest first.
 
+## Phase 4 — SFTP, snippets, port forwarding (built, 2026-12-03)
+
+The three remaining Termius-style features. First, a batch of UI polish +
+foundation (committed): connect feedback, collapsible sidebar, host right-click
+menu + host duplicate, Settings dropdowns, Snippets, and the SSH **Connection**
+refactor (shell via `Connection::open_shell()`) so one authenticated transport
+can multiplex channels. Then Groups A–D:
+
+- **SFTP (`terminute-ssh` + `russh-sftp` 2.4)** — `Connection::open_sftp()` →
+  `Sftp` wrapper (`list` / `canonicalize` / `read` / `write` / `mkdir` / `rename`
+  / `remove`). Backend IPC stores `Arc<Sftp>` per panel; up/downloads go through
+  native dialogs (whole-file `read`/`write` — large files buffer in memory,
+  noted). Frontend `Sftp.svelte`: breadcrumb, up-nav, per-row download/rename/
+  delete, upload + new folder.
+- **Port forwarding (`terminute-ssh`)** — `forward_local`, `forward_remote`
+  (via a `Handler::server_channel_open_forwarded_tcpip` → mpsc of inbound
+  channels), and `forward_dynamic` (a hand-rolled no-auth SOCKS5 CONNECT). Each
+  returns a stoppable `Forward`; listeners bind `127.0.0.1`. IPC: `forward_add`
+  (tagged `local|remote|dynamic`), `forward_list`, `forward_remove`. Frontend
+  `Forwards.svelte`: active list + add form.
+- **Snippets** — `terminute-core` `Snippet`/`Snippets` store (tested), plain
+  `snippets.json`, IPC, and `Snippets.svelte` (run into the active tab).
+- **Shared** — `spawn_hostkey_gate` factored out of `ssh_connect` and reused by
+  SFTP + forwards (TOFU prompts route to the existing modal). Credentials
+  resolve in the backend only; sftp/forward ids are opaque.
+
+**Verified by me:** `cargo test --workspace` (core 8, theme 3, ssh 1 ignored),
+`clippy --workspace --all-targets -D warnings`, `fmt --check`, `npm run build`;
+app builds + launches. **Needs owner click-test (real server):** SFTP
+browse/upload/download/mkdir/rename/delete; local + remote + SOCKS forwards;
+snippet run.
+
+**Deferred (noted):** per-host snippets; SFTP drag-drop / recursive / resumable
+/ chmod; streaming large transfers; `0.0.0.0` binds. **Next:** owner click-test;
+then flip the repo to public with a legit description (re-add the public-facing
+framing trimmed when it went private).
+
 ## Phase 3 — Theming, background controls, export (built, 2026-12-03)
 
 Headline features landed. Default background is now a dark-blue gradient. Seven

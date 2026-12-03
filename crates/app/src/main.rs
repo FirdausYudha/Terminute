@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use terminute_core::{AuthKind, ExportDoc, Host, Snippet, Snippets, Vault};
-use terminute_ssh::{connect, Auth, HostKeyRequest, Session, SshParams};
+use terminute_ssh::{connect, Auth, DirEntry, Forward, HostKeyRequest, Session, Sftp, SshParams};
 use terminute_theme::Theme;
 use tokio::sync::{mpsc, oneshot, Mutex};
 
@@ -40,6 +40,8 @@ struct AppState {
     vault: Arc<Mutex<Option<VaultState>>>,
     sessions: Arc<Mutex<HashMap<String, Session>>>,
     pending_hostkey: Arc<Mutex<HashMap<String, PendingHostKey>>>,
+    sftp: Arc<Mutex<HashMap<String, Arc<Sftp>>>>,
+    forwards: Arc<Mutex<HashMap<String, (Forward, ForwardMeta)>>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -267,6 +269,75 @@ fn save_known_host(app: &AppHandle, hostport: &str, fingerprint: &str) {
     }
 }
 
+/// Spawn the trust-on-first-use gate for one connection attempt: auto-accept a
+/// known key, reject (and warn) a changed one, prompt the UI on an unknown one.
+/// Returns the sender the ssh layer talks to. Shared by shell / SFTP / forwards.
+fn spawn_hostkey_gate(
+    app: AppHandle,
+    pending: Arc<Mutex<HashMap<String, PendingHostKey>>>,
+    session_id: String,
+    hostport: String,
+) -> mpsc::Sender<HostKeyRequest> {
+    let (hk_tx, mut hk_rx) = mpsc::channel::<HostKeyRequest>(1);
+    tokio::spawn(async move {
+        while let Some(req) = hk_rx.recv().await {
+            match load_known_hosts(&app).get(&hostport) {
+                Some(stored) if *stored == req.fingerprint => {
+                    let _ = req.reply.send(true);
+                }
+                Some(_) => {
+                    let _ = app.emit(
+                        "ssh-hostkey-changed",
+                        HostKeyEvent {
+                            session_id: session_id.clone(),
+                            fingerprint: req.fingerprint,
+                        },
+                    );
+                    let _ = req.reply.send(false);
+                }
+                None => {
+                    pending.lock().await.insert(
+                        session_id.clone(),
+                        PendingHostKey {
+                            reply: req.reply,
+                            hostport: hostport.clone(),
+                            fingerprint: req.fingerprint.clone(),
+                        },
+                    );
+                    let _ = app.emit(
+                        "ssh-hostkey-prompt",
+                        HostKeyEvent {
+                            session_id: session_id.clone(),
+                            fingerprint: req.fingerprint,
+                        },
+                    );
+                }
+            }
+        }
+    });
+    hk_tx
+}
+
+/// Resolve connection params + `host:port` for a saved host.
+async fn params_for_host(
+    state: &State<'_, AppState>,
+    host_id: &str,
+) -> Result<(SshParams, String), String> {
+    let guard = state.vault.lock().await;
+    let vs = guard.as_ref().ok_or("vault is locked")?;
+    let host = vs.vault.host(host_id).ok_or("no such host")?;
+    let hostport = format!("{}:{}", host.host, host.port);
+    Ok((
+        SshParams {
+            host: host.host.clone(),
+            port: host.port,
+            user: host.user.clone(),
+            auth: auth_from_host(host),
+        },
+        hostport,
+    ))
+}
+
 // ---------------------------------------------------------------------------
 // Sessions
 // ---------------------------------------------------------------------------
@@ -342,53 +413,12 @@ async fn ssh_connect(
 
     let session_id = uuid::Uuid::new_v4().to_string();
     let hostport = format!("{}:{}", params.host, params.port);
-
-    let (hk_tx, mut hk_rx) = mpsc::channel::<HostKeyRequest>(1);
-
-    // Host-key gate: trust-on-first-use against known_hosts; prompt the UI on
-    // an unknown key, reject loudly on a changed one.
-    {
-        let app = app.clone();
-        let pending = state.pending_hostkey.clone();
-        let hostport = hostport.clone();
-        let session_id = session_id.clone();
-        tokio::spawn(async move {
-            while let Some(req) = hk_rx.recv().await {
-                match load_known_hosts(&app).get(&hostport) {
-                    Some(stored) if *stored == req.fingerprint => {
-                        let _ = req.reply.send(true);
-                    }
-                    Some(_) => {
-                        let _ = app.emit(
-                            "ssh-hostkey-changed",
-                            HostKeyEvent {
-                                session_id: session_id.clone(),
-                                fingerprint: req.fingerprint,
-                            },
-                        );
-                        let _ = req.reply.send(false);
-                    }
-                    None => {
-                        pending.lock().await.insert(
-                            session_id.clone(),
-                            PendingHostKey {
-                                reply: req.reply,
-                                hostport: hostport.clone(),
-                                fingerprint: req.fingerprint.clone(),
-                            },
-                        );
-                        let _ = app.emit(
-                            "ssh-hostkey-prompt",
-                            HostKeyEvent {
-                                session_id: session_id.clone(),
-                                fingerprint: req.fingerprint,
-                            },
-                        );
-                    }
-                }
-            }
-        });
-    }
+    let hk_tx = spawn_hostkey_gate(
+        app.clone(),
+        state.pending_hostkey.clone(),
+        session_id.clone(),
+        hostport,
+    );
 
     let conn = connect(params, hk_tx).await.map_err(|e| e.to_string())?;
     let (session, mut out) = conn.open_shell().await.map_err(|e| e.to_string())?;
@@ -611,6 +641,283 @@ async fn import_hosts(
 }
 
 // ---------------------------------------------------------------------------
+// SFTP — a file manager over a dedicated connection to a saved host
+// ---------------------------------------------------------------------------
+
+async fn get_sftp(state: &State<'_, AppState>, sftp_id: &str) -> Result<Arc<Sftp>, String> {
+    state
+        .sftp
+        .lock()
+        .await
+        .get(sftp_id)
+        .cloned()
+        .ok_or_else(|| "no such SFTP session".into())
+}
+
+#[tauri::command]
+async fn sftp_open(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    host_id: String,
+) -> Result<String, String> {
+    let (params, hostport) = params_for_host(&state, &host_id).await?;
+    let op_id = uuid::Uuid::new_v4().to_string();
+    let hk_tx = spawn_hostkey_gate(
+        app.clone(),
+        state.pending_hostkey.clone(),
+        op_id.clone(),
+        hostport,
+    );
+    let conn = connect(params, hk_tx).await.map_err(|e| e.to_string())?;
+    let sftp = conn.open_sftp().await.map_err(|e| e.to_string())?;
+    state
+        .sftp
+        .lock()
+        .await
+        .insert(op_id.clone(), Arc::new(sftp));
+    Ok(op_id)
+}
+
+#[tauri::command]
+async fn sftp_list(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+) -> Result<Vec<DirEntry>, String> {
+    get_sftp(&state, &sftp_id)
+        .await?
+        .list(&path)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Resolve a path to its absolute form (used to turn "." into the home dir).
+#[tauri::command]
+async fn sftp_realpath(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+) -> Result<String, String> {
+    get_sftp(&state, &sftp_id)
+        .await?
+        .canonicalize(&path)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_mkdir(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+) -> Result<(), String> {
+    get_sftp(&state, &sftp_id)
+        .await?
+        .mkdir(&path)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_rename(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    from: String,
+    to: String,
+) -> Result<(), String> {
+    get_sftp(&state, &sftp_id)
+        .await?
+        .rename(&from, &to)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_delete(
+    state: State<'_, AppState>,
+    sftp_id: String,
+    path: String,
+    is_dir: bool,
+) -> Result<(), String> {
+    get_sftp(&state, &sftp_id)
+        .await?
+        .remove(&path, is_dir)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Download a remote file: read it, then a native save dialog. `false` = cancelled.
+#[tauri::command]
+async fn sftp_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    sftp_id: String,
+    remote_path: String,
+) -> Result<bool, String> {
+    let bytes = get_sftp(&state, &sftp_id)
+        .await?
+        .read(&remote_path)
+        .await
+        .map_err(|e| e.to_string())?;
+    let name = remote_path.rsplit('/').next().unwrap_or("download");
+    let Some(fp) = app.dialog().file().set_file_name(name).blocking_save_file() else {
+        return Ok(false);
+    };
+    let path = fp.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// Upload a local file (native pick dialog) into `remote_dir`. Returns the name
+/// written, or `None` if cancelled.
+#[tauri::command]
+async fn sftp_upload(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    sftp_id: String,
+    remote_dir: String,
+) -> Result<Option<String>, String> {
+    let Some(fp) = app.dialog().file().blocking_pick_file() else {
+        return Ok(None);
+    };
+    let src = fp.into_path().map_err(|e| e.to_string())?;
+    let name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("upload")
+        .to_string();
+    let bytes = std::fs::read(&src).map_err(|e| e.to_string())?;
+    let remote = if remote_dir.ends_with('/') {
+        format!("{remote_dir}{name}")
+    } else {
+        format!("{remote_dir}/{name}")
+    };
+    get_sftp(&state, &sftp_id)
+        .await?
+        .write(&remote, &bytes)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(Some(name))
+}
+
+#[tauri::command]
+async fn sftp_close(state: State<'_, AppState>, sftp_id: String) -> Result<(), String> {
+    state.sftp.lock().await.remove(&sftp_id);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Port forwarding — local / remote / dynamic (SOCKS5), each on its own connection
+// ---------------------------------------------------------------------------
+
+/// A forward request from the UI. Ports bind `127.0.0.1` in the ssh layer.
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ForwardSpec {
+    Local {
+        local_port: u16,
+        remote_host: String,
+        remote_port: u16,
+    },
+    Remote {
+        remote_port: u16,
+        local_host: String,
+        local_port: u16,
+    },
+    Dynamic {
+        local_port: u16,
+    },
+}
+
+/// Secret-free description of an active forward, for the UI list.
+#[derive(Serialize, Clone)]
+struct ForwardMeta {
+    id: String,
+    host_id: String,
+    host_name: String,
+    spec: ForwardSpec,
+}
+
+#[tauri::command]
+async fn forward_add(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    host_id: String,
+    spec: ForwardSpec,
+) -> Result<String, String> {
+    let (params, hostport) = params_for_host(&state, &host_id).await?;
+    let host_name = {
+        let guard = state.vault.lock().await;
+        let vs = guard.as_ref().ok_or("vault is locked")?;
+        vs.vault
+            .host(&host_id)
+            .map(|h| h.name.clone())
+            .unwrap_or_default()
+    };
+    let op_id = uuid::Uuid::new_v4().to_string();
+    let hk_tx = spawn_hostkey_gate(
+        app.clone(),
+        state.pending_hostkey.clone(),
+        op_id.clone(),
+        hostport,
+    );
+    let conn = connect(params, hk_tx).await.map_err(|e| e.to_string())?;
+    let forward = match spec.clone() {
+        ForwardSpec::Local {
+            local_port,
+            remote_host,
+            remote_port,
+        } => {
+            conn.forward_local(local_port, remote_host, remote_port)
+                .await
+        }
+        ForwardSpec::Remote {
+            remote_port,
+            local_host,
+            local_port,
+        } => {
+            conn.forward_remote(remote_port, local_host, local_port)
+                .await
+        }
+        ForwardSpec::Dynamic { local_port } => conn.forward_dynamic(local_port).await,
+    }
+    .map_err(|e| e.to_string())?;
+
+    let meta = ForwardMeta {
+        id: op_id.clone(),
+        host_id,
+        host_name,
+        spec,
+    };
+    state
+        .forwards
+        .lock()
+        .await
+        .insert(op_id.clone(), (forward, meta));
+    Ok(op_id)
+}
+
+#[tauri::command]
+async fn forward_list(state: State<'_, AppState>) -> Result<Vec<ForwardMeta>, String> {
+    Ok(state
+        .forwards
+        .lock()
+        .await
+        .values()
+        .map(|(_, m)| m.clone())
+        .collect())
+}
+
+#[tauri::command]
+async fn forward_remove(state: State<'_, AppState>, forward_id: String) -> Result<(), String> {
+    let entry = state.forwards.lock().await.remove(&forward_id);
+    if let Some((forward, _)) = entry {
+        forward.stop().await;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // Snippets — plain command snippets, not secret, stored outside the vault
 // ---------------------------------------------------------------------------
 
@@ -704,7 +1011,19 @@ fn main() {
             import_hosts,
             snippet_list,
             snippet_save,
-            snippet_delete
+            snippet_delete,
+            sftp_open,
+            sftp_list,
+            sftp_realpath,
+            sftp_mkdir,
+            sftp_rename,
+            sftp_delete,
+            sftp_download,
+            sftp_upload,
+            sftp_close,
+            forward_add,
+            forward_list,
+            forward_remove
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Terminute application");

@@ -6,6 +6,25 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from v0.1.0
 
 ## [Unreleased]
 
+### Added — Phase 4 (SFTP, snippets, port forwarding)
+
+- **SFTP file manager** (`terminute-ssh` + `russh-sftp`): browse, upload,
+  download, rename, delete, and make directories over a dedicated connection to
+  a saved host. Panel opened from the host right-click menu.
+- **Port forwarding**: local, remote, and dynamic (a built-in SOCKS5 proxy)
+  tunnels; a manager to add and stop them. Listeners bind `127.0.0.1`.
+- **Snippets**: saved command snippets (`snippets.json`, outside the vault),
+  run into the active terminal with one click; add/edit/delete.
+
+### Changed
+
+- `terminute-ssh`: `connect()` now returns a `Connection` that multiplexes
+  channels; the shell is opened via `Connection::open_shell()` (groundwork for
+  SFTP + forwarding on one authenticated transport). Terminal behavior unchanged.
+- UI polish: connect feedback (host spinner + centered "Connecting…" status),
+  collapsible sidebar, host right-click menu (Connect/SFTP/Edit/Duplicate/Delete),
+  and dropdowns for background / top bar / UI font / terminal font in Settings.
+
 ### Added — Phase 3 (Theming, background, export)
 
 - `terminute-theme`: appearance model (app + terminal colors, fonts, background),

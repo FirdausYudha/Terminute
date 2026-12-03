@@ -1,6 +1,7 @@
 <script>
   import { hosts, groups, refreshHosts, connecting } from "./state.js";
   import { api } from "./ipc.js";
+  import Icon from "./Icon.svelte";
 
   export let onConnect;    // (hostMeta) => void
   export let onEdit;       // (hostMeta | null) => void  (null = add)
@@ -8,10 +9,33 @@
   export let onNewWindow;  // () => void
   export let onSettings;   // () => void
   export let onSnippets;   // () => void
+  export let onForwards;   // () => void
+  export let onSftp;       // (hostMeta) => void
   export let onCollapse;   // () => void
+  export let onResizeStart; // (MouseEvent) => void
+  export let width = 240;  // px, controlled by App (resizable)
 
   let query = "";
   let collapsed = new Set();
+
+  // Responsive action toolbar: square icon buttons that overflow into a "…" menu
+  // when the sidebar is narrow.
+  const BTN = 34, GAP = 6;
+  let barW = 0;
+  let ofOpen = false;
+  $: actions = [
+    { key: "host", label: "New host", title: "New host  (Ctrl+Shift+N)", icon: "plus", fn: () => onEdit(null), primary: true },
+    { key: "window", label: "New window", title: "New window", icon: "monitor", fn: onNewWindow },
+    { key: "lock", label: "Lock", title: "Lock vault  (Ctrl+Shift+L)", icon: "lock", fn: onLock },
+    { key: "snippets", label: "Snippets", title: "Snippets", icon: "zap", fn: onSnippets },
+    { key: "forwards", label: "Port forwarding", title: "Port forwarding", icon: "swap", fn: onForwards },
+    { key: "settings", label: "Settings", title: "Settings  (Ctrl+,)", icon: "settings", fn: onSettings },
+  ];
+  $: nFit = Math.max(1, Math.floor((barW + GAP) / (BTN + GAP)));
+  $: showAll = actions.length <= nFit;
+  $: inline = showAll ? actions : actions.slice(0, Math.max(1, nFit - 1));
+  $: overflow = showAll ? [] : actions.slice(Math.max(1, nFit - 1));
+  const runAction = (a) => { ofOpen = false; a.fn(); };
 
   $: q = query.trim().toLowerCase();
   const match = (h) =>
@@ -49,17 +73,34 @@
   $: isConnecting = (h) => $connecting.some((c) => c.id === h.id);
 </script>
 
-<aside>
+<aside style="width:{width}px; flex-basis:{width}px">
   <div class="top">
     <input class="search" placeholder="Search hosts…" bind:value={query} />
-    <button class="collapse" title="Hide sidebar" onclick={onCollapse}>‹</button>
+    <button class="iconbtn" title="Hide sidebar  (Ctrl+Shift+B)" onclick={onCollapse}>
+      <Icon name="chevron-left" />
+    </button>
   </div>
-  <div class="actions">
-    <button onclick={() => onEdit(null)}>+ Host</button>
-    <button class="ghost" title="New window" onclick={onNewWindow}>Window</button>
-    <button class="ghost" onclick={onLock}>Lock</button>
-    <button class="ghost" title="Snippets" onclick={onSnippets}>⚡</button>
-    <button class="ghost" title="Settings" onclick={onSettings}>⚙</button>
+  <div class="actions" bind:clientWidth={barW}>
+    {#each inline as a (a.key)}
+      <button class="iconbtn" class:primary={a.primary} title={a.title} onclick={a.fn}>
+        <Icon name={a.icon} />
+      </button>
+    {/each}
+    {#if overflow.length}
+      <div class="of">
+        <button class="iconbtn" title="More" onclick={() => (ofOpen = !ofOpen)}>
+          <Icon name="more" />
+        </button>
+        {#if ofOpen}
+          <div class="of-backdrop" onclick={() => (ofOpen = false)}></div>
+          <div class="of-menu">
+            {#each overflow as a (a.key)}
+              <button onclick={() => runAction(a)}><Icon name={a.icon} size={15} /><span>{a.label}</span></button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
 
   <div class="list">
@@ -101,15 +142,17 @@
     {/if}
 
     {#if !$hosts.length}
-      <div class="empty">No saved hosts yet.<br />Add one with “+ Host”.</div>
+      <div class="empty">No saved hosts yet.<br />Add one with the + button.</div>
     {/if}
   </div>
+  <div class="resizer" title="Drag to resize — drag fully left to collapse" onmousedown={onResizeStart}></div>
 </aside>
 
 {#if menu}
   <div class="ctx-backdrop" onclick={() => (menu = null)} oncontextmenu={(e) => { e.preventDefault(); menu = null; }}></div>
   <div class="ctx" style="left:{menu.x}px; top:{menu.y}px">
     <button onclick={() => { const h = menu.host; menu = null; onConnect(h); }}>Connect</button>
+    <button onclick={() => { const h = menu.host; menu = null; onSftp(h); }}>SFTP</button>
     <button onclick={() => { const h = menu.host; menu = null; onEdit(h); }}>Edit</button>
     <button onclick={() => duplicate(menu.host)}>Duplicate</button>
     <button class="danger" onclick={() => { const h = menu.host; menu = null; del(h); }}>Delete</button>
@@ -118,30 +161,33 @@
 
 <style>
   aside {
-    width: 240px;
-    flex: 0 0 240px;
+    flex: 0 0 auto;
     height: 100%;
+    min-width: 0;
     box-sizing: border-box;
-    background: rgba(20, 20, 28, 0.82);
-    backdrop-filter: blur(6px);
+    background: var(--sidebar-bg, rgba(20, 20, 28, 0.82));
+    backdrop-filter: blur(var(--sidebar-blur, 6px));
     border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
+    position: relative;
   }
   .top { padding: 10px 10px 6px; display: flex; gap: 6px; align-items: center; }
-  .collapse {
+  .iconbtn {
     flex: 0 0 auto;
-    width: 26px;
-    align-self: stretch;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
     background: var(--field);
     border: 1px solid var(--border);
     color: var(--fg);
-    border-radius: 6px;
-    opacity: 0.75;
+    border-radius: 7px;
+    opacity: 0.85;
     cursor: pointer;
-    font-size: 15px;
   }
-  .collapse:hover { opacity: 1; }
+  .iconbtn:hover { opacity: 1; background: rgba(108, 92, 231, 0.18); }
+  .iconbtn.primary { background: var(--accent); border-color: transparent; color: #fff; opacity: 1; }
   .search {
     flex: 1;
     min-width: 0;
@@ -153,18 +199,25 @@
     padding: 7px 9px;
     font: 12px system-ui;
   }
-  .actions { display: flex; gap: 6px; padding: 0 10px 8px; }
-  .actions button {
-    flex: 1;
-    background: var(--accent);
-    border: 0;
-    color: #fff;
-    border-radius: 6px;
-    padding: 6px;
-    cursor: pointer;
-    font: 12px system-ui;
+  .actions { display: flex; gap: 6px; padding: 0 10px 8px; flex-wrap: nowrap; overflow: visible; }
+  .of { position: relative; }
+  .of-backdrop { position: fixed; inset: 0; z-index: 20; }
+  .of-menu {
+    position: absolute; z-index: 21; top: 40px; right: 0; min-width: 164px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); display: flex; flex-direction: column;
   }
-  .actions .ghost { background: #2a2a36; color: var(--fg); }
+  .of-menu button {
+    display: flex; align-items: center; gap: 9px; background: none; border: 0;
+    color: var(--fg); text-align: left; padding: 7px 9px; border-radius: 5px;
+    cursor: pointer; font: 12px system-ui;
+  }
+  .of-menu button:hover { background: rgba(108, 92, 231, 0.18); }
+  .resizer {
+    position: absolute; top: 0; right: -3px; width: 6px; height: 100%;
+    cursor: col-resize; z-index: 5;
+  }
+  .resizer:hover { background: rgba(108, 92, 231, 0.35); }
   .list { flex: 1; overflow-y: auto; padding-bottom: 10px; }
   .ghead {
     width: 100%;

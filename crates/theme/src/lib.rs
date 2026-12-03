@@ -134,6 +134,38 @@ fn default_opacity() -> f32 {
     0.35
 }
 
+/// The sidebar "glass": how transparent, how dimmed, and how blurred it is over
+/// the workspace background. Lets the panel read cleanly on top of an image.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SidebarStyle {
+    /// Panel background alpha (0 = fully see-through, 1 = opaque).
+    #[serde(default = "default_sidebar_opacity")]
+    pub opacity: f32,
+    /// Extra black overlay (0 = none, 1 = black).
+    #[serde(default)]
+    pub dim: f32,
+    /// Backdrop blur in pixels.
+    #[serde(default = "default_sidebar_blur")]
+    pub blur: f32,
+}
+
+impl Default for SidebarStyle {
+    fn default() -> Self {
+        Self {
+            opacity: default_sidebar_opacity(),
+            dim: 0.0,
+            blur: default_sidebar_blur(),
+        }
+    }
+}
+
+fn default_sidebar_opacity() -> f32 {
+    0.82
+}
+fn default_sidebar_blur() -> f32 {
+    6.0
+}
+
 /// The whole appearance: one of these is the live theme.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Theme {
@@ -147,6 +179,8 @@ pub struct Theme {
     pub ui_font: String,
     #[serde(default)]
     pub background: Background,
+    #[serde(default)]
+    pub sidebar: SidebarStyle,
 }
 
 fn default_name() -> String {
@@ -164,6 +198,7 @@ impl Default for Theme {
             terminal: TerminalTheme::default(),
             ui_font: default_ui_font(),
             background: Background::default(),
+            sidebar: SidebarStyle::default(),
         }
     }
 }
@@ -211,6 +246,16 @@ impl Theme {
         }
         if !(6..=48).contains(&t.font_size) {
             return Err(format!("font size {} out of range (6–48)", t.font_size));
+        }
+        let s = &self.sidebar;
+        for (name, v, hi) in [
+            ("opacity", s.opacity, 1.0),
+            ("dim", s.dim, 1.0),
+            ("blur", s.blur, 40.0),
+        ] {
+            if !(0.0..=hi).contains(&v) {
+                return Err(format!("sidebar {name} {v} out of range (0–{hi})"));
+            }
         }
         Ok(())
     }

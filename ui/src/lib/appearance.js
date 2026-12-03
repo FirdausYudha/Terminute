@@ -52,6 +52,15 @@ export function applyTheme(t) {
   r.setProperty("--bar", t.ui.bar);
   r.setProperty("--fg", t.ui.fg);
   r.setProperty("--ui-font", t.ui_font);
+  const sb = t.sidebar || {};
+  const op = sb.opacity ?? 0.82;
+  const dim = sb.dim ?? 0;
+  const blur = sb.blur ?? 6;
+  r.setProperty(
+    "--sidebar-bg",
+    `linear-gradient(rgba(0,0,0,${dim}),rgba(0,0,0,${dim})), rgba(14,16,24,${op})`,
+  );
+  r.setProperty("--sidebar-blur", `${blur}px`);
   document.body.style.background = t.ui.bg;
   document.body.style.backgroundAttachment = "fixed";
   applyBackgroundLayers(t.background);

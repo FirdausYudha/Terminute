@@ -185,6 +185,18 @@
             {/each}
           </div>
         </section>
+
+        {#if draft.sidebar}
+          <section>
+            <h4>Sidebar glass</h4>
+            <label class="slider"><span>Opacity (higher = solid) — {draft.sidebar.opacity.toFixed(2)}</span>
+              <input type="range" min="0" max="1" step="0.02" bind:value={draft.sidebar.opacity} oninput={commit} /></label>
+            <label class="slider"><span>Dim — {draft.sidebar.dim.toFixed(2)}</span>
+              <input type="range" min="0" max="1" step="0.02" bind:value={draft.sidebar.dim} oninput={commit} /></label>
+            <label class="slider"><span>Blur — {draft.sidebar.blur}px</span>
+              <input type="range" min="0" max="40" step="1" bind:value={draft.sidebar.blur} oninput={commit} /></label>
+          </section>
+        {/if}
       {/if}
 
       {#if tab === "background" && draft.background}

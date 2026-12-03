@@ -38,6 +38,20 @@ export const api = {
   snippetList: () => invoke("snippet_list"),
   snippetSave: (snippet) => invoke("snippet_save", { snippet }),
   snippetDelete: (id) => invoke("snippet_delete", { id }),
+
+  sftpOpen: (hostId) => invoke("sftp_open", { hostId }),
+  sftpList: (sftpId, path) => invoke("sftp_list", { sftpId, path }),
+  sftpRealpath: (sftpId, path) => invoke("sftp_realpath", { sftpId, path }),
+  sftpMkdir: (sftpId, path) => invoke("sftp_mkdir", { sftpId, path }),
+  sftpRename: (sftpId, from, to) => invoke("sftp_rename", { sftpId, from, to }),
+  sftpDelete: (sftpId, path, isDir) => invoke("sftp_delete", { sftpId, path, isDir }),
+  sftpDownload: (sftpId, remotePath) => invoke("sftp_download", { sftpId, remotePath }),
+  sftpUpload: (sftpId, remoteDir) => invoke("sftp_upload", { sftpId, remoteDir }),
+  sftpClose: (sftpId) => invoke("sftp_close", { sftpId }),
+
+  forwardAdd: (hostId, spec) => invoke("forward_add", { hostId, spec }),
+  forwardList: () => invoke("forward_list"),
+  forwardRemove: (forwardId) => invoke("forward_remove", { forwardId }),
 };
 
 export const listen = (event, cb) => window.__TAURI__?.event?.listen(event, cb);

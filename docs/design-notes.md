@@ -90,3 +90,22 @@ paused), large-file handling beyond the 15 MB reject.
 - **Host export: both.** A shareable JSON with secrets stripped, or a
   password-encrypted `.tvault` backup (the whole vault, same `cocoon` seal).
   Import reads either and merges with fresh ids.
+
+## Resolved (Phase 4)
+
+- **One multiplexed connection.** `terminute-ssh::connect()` returns a
+  `Connection` holding an `Arc<Handle>`; shells, SFTP, and forwards are opened on
+  it (russh channel methods take `&self`). SFTP and forwards each use their own
+  dedicated connection, re-resolving credentials from the backend vault.
+- **SFTP: full file manager** via `russh-sftp` (not hand-rolled — the SFTP packet
+  protocol is large). Whole-file `read`/`write` for transfers for now (large
+  files buffer in memory; stream later if needed).
+- **Port forwarding: local + remote + dynamic (SOCKS5).** SOCKS5 CONNECT (no
+  auth) is hand-parsed (~60 lines, no dependency). **All listeners bind
+  `127.0.0.1`** — tunnels are never exposed to the LAN; remote forwards bind the
+  server's loopback (widening needs `GatewayPorts` on the server).
+- **Snippets: global**, in a plain `snippets.json` outside the vault (not secret).
+  Per-host snippets deferred.
+- **Secrets stay in the backend.** SFTP/forward handles are keyed by opaque ids;
+  no secret is sent to the UI. Up/downloads use native file dialogs (no arbitrary
+  FS path from the frontend).
