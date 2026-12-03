@@ -16,8 +16,10 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
-use terminute_core::{AuthKind, Host, Vault};
+use tauri_plugin_dialog::DialogExt;
+use terminute_core::{AuthKind, ExportDoc, Host, Vault};
 use terminute_ssh::{connect, Auth, HostKeyRequest, Session, SshParams};
+use terminute_theme::Theme;
 use tokio::sync::{mpsc, oneshot, Mutex};
 
 /// A server key awaiting the user's trust-on-first-use decision.
@@ -448,6 +450,146 @@ async fn ssh_hostkey_decision(
 }
 
 // ---------------------------------------------------------------------------
+// Appearance (theme + background) — not secret, stored outside the vault
+// ---------------------------------------------------------------------------
+
+fn appearance_path(app: &AppHandle) -> PathBuf {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("appearance.json")
+}
+
+fn backgrounds_dir(app: &AppHandle) -> PathBuf {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("backgrounds");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+#[tauri::command]
+async fn theme_get(app: AppHandle) -> Result<Theme, String> {
+    Ok(std::fs::read_to_string(appearance_path(&app))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+async fn theme_save(app: AppHandle, theme: Theme) -> Result<(), String> {
+    theme.validate()?;
+    let s = serde_json::to_string_pretty(&theme).map_err(|e| e.to_string())?;
+    std::fs::write(appearance_path(&app), s).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn theme_presets() -> Result<Vec<Theme>, String> {
+    Ok(terminute_theme::presets())
+}
+
+/// Open a file dialog, copy the chosen image into the app's backgrounds dir,
+/// and return its stored path (the UI turns it into an asset URL). `None` if
+/// the user cancelled.
+#[tauri::command]
+async fn choose_background(app: AppHandle) -> Result<Option<String>, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("Images", &["png", "jpg", "jpeg", "gif", "webp", "bmp"])
+        .blocking_pick_file();
+    let Some(fp) = picked else { return Ok(None) };
+    let src = fp.into_path().map_err(|e| e.to_string())?;
+
+    let meta = std::fs::metadata(&src).map_err(|e| e.to_string())?;
+    if meta.len() > 15 * 1024 * 1024 {
+        return Err("image too large (max 15 MB)".into());
+    }
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("img");
+    let dest = backgrounds_dir(&app).join(format!("{}.{}", uuid::Uuid::new_v4(), ext));
+    std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+    Ok(Some(dest.to_string_lossy().into_owned()))
+}
+
+// ---------------------------------------------------------------------------
+// Export / import
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+async fn export_hosts(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    include_secrets: bool,
+    password: Option<String>,
+) -> Result<bool, String> {
+    // Produce the bytes under the lock, then release it before the dialog.
+    let (bytes, name) = {
+        let guard = state.vault.lock().await;
+        let vs = guard.as_ref().ok_or("vault is locked")?;
+        if include_secrets {
+            let pw = password.unwrap_or_default();
+            if pw.is_empty() {
+                return Err("password required for an encrypted backup".into());
+            }
+            (
+                vs.vault.export_encrypted(&pw).map_err(|e| e.to_string())?,
+                "terminute-backup.tvault",
+            )
+        } else {
+            let doc = vs.vault.export_plain();
+            (
+                serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?,
+                "terminute-hosts.json",
+            )
+        }
+    };
+
+    let Some(fp) = app.dialog().file().set_file_name(name).blocking_save_file() else {
+        return Ok(false);
+    };
+    let path = fp.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn import_hosts(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    password: Option<String>,
+) -> Result<bool, String> {
+    let Some(fp) = app
+        .dialog()
+        .file()
+        .add_filter("Terminute export", &["json", "tvault"])
+        .blocking_pick_file()
+    else {
+        return Ok(false);
+    };
+    let path = fp.into_path().map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let is_json = path.extension().and_then(|e| e.to_str()) == Some("json");
+
+    let mut guard = state.vault.lock().await;
+    let vs = guard.as_mut().ok_or("vault is locked")?;
+    if is_json {
+        let doc: ExportDoc = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        vs.vault.import_plain(doc);
+    } else {
+        let pw = password.unwrap_or_default();
+        vs.vault
+            .import_encrypted(&bytes, &pw)
+            .map_err(|e| e.to_string())?;
+    }
+    persist(&vault_path(&app), vs)?;
+    Ok(true)
+}
+
+// ---------------------------------------------------------------------------
 // Windows
 // ---------------------------------------------------------------------------
 
@@ -468,6 +610,7 @@ async fn window_new(app: AppHandle) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             vault_status,
@@ -485,7 +628,13 @@ fn main() {
             ssh_resize,
             ssh_close,
             ssh_hostkey_decision,
-            window_new
+            window_new,
+            theme_get,
+            theme_save,
+            theme_presets,
+            choose_background,
+            export_hosts,
+            import_hosts
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Terminute application");
