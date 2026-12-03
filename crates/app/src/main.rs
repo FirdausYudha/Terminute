@@ -1123,12 +1123,19 @@ async fn capture_save(app: AppHandle, bytes: Vec<u8>) -> Result<Option<String>, 
     let Some(fp) = app
         .dialog()
         .file()
+        .add_filter("PNG image", &["png"])
         .set_file_name(&name)
         .blocking_save_file()
     else {
         return Ok(None);
     };
-    let path = fp.into_path().map_err(|e| e.to_string())?;
+    let mut path = fp.into_path().map_err(|e| e.to_string())?;
+    // A custom name typed without an extension saves as "All Files"; keep it a PNG.
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+        let mut os = path.into_os_string();
+        os.push(".png");
+        path = PathBuf::from(os);
+    }
     std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
     Ok(Some(path.to_string_lossy().to_string()))
 }
