@@ -202,11 +202,13 @@
     padding: 7px 9px;
     font: 12px system-ui;
   }
-  .actions { display: flex; gap: 6px; padding: 0 10px 8px; flex-wrap: nowrap; overflow: visible; }
-  .of { position: relative; }
+  .actions { position: relative; display: flex; gap: 4px; padding: 0 10px 8px; flex-wrap: nowrap; overflow: visible; }
+  .of { position: static; }
   .of-backdrop { position: fixed; inset: 0; z-index: 20; }
+  /* Anchor the menu to the sidebar (not the tiny button) so it drops straight
+     down within the sidebar width and can never spill past the window edge. */
   .of-menu {
-    position: absolute; z-index: 21; top: 40px; right: 0; min-width: 164px;
+    position: absolute; z-index: 21; top: 38px; left: 10px; right: 10px;
     /* opaque floor under the theme panel so the terminal never shows through */
     background: linear-gradient(var(--panel), var(--panel)), #1c1c26;
     border: 1px solid var(--border); border-radius: 8px;
