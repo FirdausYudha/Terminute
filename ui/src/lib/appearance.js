@@ -1,5 +1,5 @@
 import { writable, get } from "svelte/store";
-import { api, assetUrl } from "./ipc.js";
+import { api } from "./ipc.js";
 
 export const theme = writable(null);
 
@@ -28,10 +28,9 @@ export function xtermTheme(tt) {
 }
 
 export function backgroundCss(bg) {
-  // Returns { image, overlays } the App applies to its layers.
-  const img = bg.image ? assetUrl(bg.image) : null;
+  // Image is resolved asynchronously to a data URL (see applyBackgroundLayers);
+  // this returns the rest of the layer styling.
   return {
-    image: img ? `url("${img}")` : "none",
     size: bg.fit === "tile" ? "auto" : bg.fit, // cover | contain | auto(tile)
     repeat: bg.fit === "tile" ? "repeat" : "no-repeat",
     position: (bg.position || "center").replace("-", " "),
@@ -67,16 +66,33 @@ export function applyTheme(t) {
   for (const fn of termHooks) fn(t);
 }
 
-function applyBackgroundLayers(b) {
+// Cache the resolved data URL so slider/color tweaks don't re-read the file.
+let bgCache = { path: null, url: null };
+
+async function applyBackgroundLayers(b) {
   const css = backgroundCss(b);
   const bg = document.getElementById("bg");
   if (bg) {
-    bg.style.backgroundImage = css.image;
     bg.style.backgroundSize = css.size;
     bg.style.backgroundRepeat = css.repeat;
     bg.style.backgroundPosition = css.position;
-    bg.style.opacity = css.image === "none" ? 0 : css.opacity;
     bg.style.filter = `blur(${css.blur}px)`;
+    let url = null;
+    if (b.image) {
+      if (bgCache.path === b.image) {
+        url = bgCache.url;
+      } else {
+        url = await api.backgroundUrl(b.image).catch(() => null);
+        bgCache = { path: b.image, url };
+      }
+      // Theme may have changed while awaiting; bail if the image moved on.
+      const cur = get(theme);
+      if (cur && cur.background && cur.background.image !== b.image) return;
+    } else {
+      bgCache = { path: null, url: null };
+    }
+    bg.style.backgroundImage = url ? `url("${url}")` : "none";
+    bg.style.opacity = url ? css.opacity : 0;
   }
   const tint = document.getElementById("tint");
   if (tint) {
