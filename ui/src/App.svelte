@@ -71,6 +71,8 @@
 </script>
 
 <div id="bg"></div>
+<div id="tint"></div>
+<div id="vignette"></div>
 
 {#if !hasTauri}
   <div class="hint">Not running inside Tauri — open the desktop app.</div>

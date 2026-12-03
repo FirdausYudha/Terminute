@@ -20,6 +20,22 @@
     updateTheme(structuredClone(draft));
   }
 
+  async function pickBg() {
+    const path = await api.chooseBackground().catch(() => null);
+    if (path) {
+      draft.background.image = path;
+      commit();
+    }
+  }
+  function clearBg() {
+    draft.background.image = null;
+    commit();
+  }
+  const positions = [
+    "center", "top", "bottom", "left", "right",
+    "top-left", "top-right", "bottom-left", "bottom-right",
+  ];
+
   const chromeHex = [
     ["accent", "Accent"],
     ["panel", "Panel"],
@@ -92,8 +108,47 @@
         </section>
       {/if}
 
-      {#if tab === "background"}
-        <section><p class="muted">Background controls.</p></section>
+      {#if tab === "background" && draft.background}
+        <section>
+          <h4>Image</h4>
+          <div class="row">
+            <button class="preset" onclick={pickBg}>Choose image…</button>
+            {#if draft.background.image}
+              <button class="preset" onclick={clearBg}>Clear</button>
+            {/if}
+          </div>
+          {#if draft.background.image}
+            <div class="two" style="margin-top:10px">
+              <label class="free grow"><span>Fit</span>
+                <select bind:value={draft.background.fit} onchange={commit}>
+                  <option value="cover">Cover</option>
+                  <option value="contain">Contain</option>
+                  <option value="tile">Tile</option>
+                </select>
+              </label>
+              <label class="free grow"><span>Position</span>
+                <select bind:value={draft.background.position} onchange={commit}>
+                  {#each positions as p}<option value={p}>{p}</option>{/each}
+                </select>
+              </label>
+            </div>
+          {/if}
+        </section>
+
+        <section>
+          <h4>Effects</h4>
+          <label class="slider"><span>Dim (image opacity) — {draft.background.opacity.toFixed(2)}</span>
+            <input type="range" min="0" max="1" step="0.05" bind:value={draft.background.opacity} oninput={commit} /></label>
+          <label class="slider"><span>Blur — {draft.background.blur}px</span>
+            <input type="range" min="0" max="20" step="1" bind:value={draft.background.blur} oninput={commit} /></label>
+          <label class="slider"><span>Vignette — {draft.background.vignette.toFixed(2)}</span>
+            <input type="range" min="0" max="1" step="0.05" bind:value={draft.background.vignette} oninput={commit} /></label>
+          <div class="two">
+            <label class="sw"><input type="color" bind:value={draft.background.tint.color} oninput={commit} /><span>Tint</span></label>
+            <label class="slider grow"><span>Tint strength — {draft.background.tint.strength.toFixed(2)}</span>
+              <input type="range" min="0" max="1" step="0.05" bind:value={draft.background.tint.strength} oninput={commit} /></label>
+          </div>
+        </section>
       {/if}
       {#if tab === "backup"}
         <section><p class="muted">Export / import.</p></section>
@@ -127,4 +182,9 @@
   .size { width: 72px; }
   .ansi { display: flex; flex-wrap: wrap; gap: 8px; }
   .muted { opacity: 0.55; font-size: 12px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  select { background: var(--field); border: 1px solid var(--border); color: var(--fg); border-radius: 6px; padding: 7px 8px; font: 12px system-ui; }
+  .slider { display: flex; flex-direction: column; gap: 5px; font-size: 11px; opacity: 0.85; margin-top: 10px; }
+  .slider input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .two { align-items: flex-end; }
 </style>

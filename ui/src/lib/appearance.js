@@ -54,7 +54,34 @@ export function applyTheme(t) {
   r.setProperty("--ui-font", t.ui_font);
   document.body.style.background = t.ui.bg;
   document.body.style.backgroundAttachment = "fixed";
+  applyBackgroundLayers(t.background);
   for (const fn of termHooks) fn(t);
+}
+
+function applyBackgroundLayers(b) {
+  const css = backgroundCss(b);
+  const bg = document.getElementById("bg");
+  if (bg) {
+    bg.style.backgroundImage = css.image;
+    bg.style.backgroundSize = css.size;
+    bg.style.backgroundRepeat = css.repeat;
+    bg.style.backgroundPosition = css.position;
+    bg.style.opacity = css.image === "none" ? 0 : css.opacity;
+    bg.style.filter = `blur(${css.blur}px)`;
+  }
+  const tint = document.getElementById("tint");
+  if (tint) {
+    tint.style.background = css.tint.color;
+    tint.style.opacity = css.tint.strength ?? 0;
+  }
+  const vig = document.getElementById("vignette");
+  if (vig) {
+    const v = css.vignette ?? 0;
+    vig.style.background =
+      v > 0
+        ? `radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(0,0,0,${Math.min(0.9, v)}) 100%)`
+        : "none";
+  }
 }
 
 export async function loadTheme() {
