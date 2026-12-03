@@ -14,10 +14,12 @@ app survives Termius updates and stays auditable. Clean-room notes:
 
 ## Status
 
-**Phase 1 — Spike.** Tauri shell, xterm.js terminal over a configurable
-background layer, and an SSH connection (`russh`) with password + key auth,
-PTY shell, and host-key trust-on-first-use. See
-[docs/progress.md](docs/progress.md).
+**Phases 1–4 complete.** Working Tauri app with an encrypted host vault,
+multi-tab/multi-window SSH shells (`russh`), host-key trust-on-first-use,
+full theming + custom backgrounds, host export, and the Phase 4 power
+features: **SFTP file manager, port forwarding (local/remote/dynamic SOCKS5),
+and command snippets.** Phase 5 (hardening + packaging) is next. See
+[docs/progress.md](docs/progress.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Planned scope (v1)
 
@@ -46,8 +48,8 @@ crates/
   ssh/     russh wrapper: sessions, SFTP, forwarding, known-hosts
   theme/   theme schema, validation, defaults
   app/     Tauri backend: commands and capabilities
-ui/        web frontend (TypeScript, xterm.js)
-themes/    bundled example themes (JSON) — Phase 3
+ui/        web frontend (Svelte 5 + Vite, xterm.js)
+themes/    bundled example themes (JSON)
 docs/      design notes, threat model, progress log
 ```
 
@@ -61,8 +63,12 @@ cargo build --workspace
 cargo test --workspace
 ```
 
-The web UI is plain static files in `ui/dist` for now; a bundler (Svelte/Vite)
-arrives as the UI grows.
+The web UI is a **Svelte 5 + Vite** app in `ui/`. Build it with:
+
+```sh
+npm --prefix ui install
+npm --prefix ui run build
+```
 
 ## Roadmap
 

@@ -4,9 +4,15 @@ Security is a design feature of this project, not a later pass. Every item in
 the threat model below has a mitigation or a documented residual risk, and each
 mitigation is meant to carry a test or a CI check as the code lands.
 
-This is a private personal project, so there is no external vulnerability
-reporting process. The document below is a design reference for keeping the
-owner's secrets safe. (If this is ever published, add a reporting route here.)
+## Reporting a vulnerability
+
+Please report security issues **privately**, not in a public issue. Use GitHub's
+[private vulnerability reporting](https://github.com/FirdausYudha/Terminute/security/advisories/new)
+(Security → Report a vulnerability) on this repository. This is a personal
+project maintained on a best-effort basis; expect an initial response within a
+few days. Please don't publicly disclose until a fix is available.
+
+The document below is the design reference for keeping users' secrets safe.
 
 ## Security baseline
 
