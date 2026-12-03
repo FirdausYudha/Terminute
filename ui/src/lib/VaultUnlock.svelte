@@ -4,9 +4,13 @@
 
   export let vaults = []; // existing vault names
 
-  // Start in "create" when there are no vaults yet, otherwise pick one.
-  let mode = vaults.length ? "pick" : "create";
-  let selected = vaults[0] || "";
+  // Follow the vault list (which loads async): show "pick" whenever vaults
+  // exist, "create" only when there are genuinely none. `chosen` lets the user
+  // override (e.g. open the create form while vaults exist).
+  let chosen = null;
+  $: mode = chosen ?? (vaults.length ? "pick" : "create");
+  let selected = "";
+  $: if (!selected && vaults.length) selected = vaults[0];
   let name = "";
   let pw = "";
   let confirm = "";
@@ -67,7 +71,7 @@
         {#if error}<div class="err">{error}</div>{/if}
         <button type="submit" class="go" disabled={busy}>Unlock</button>
       </form>
-      <button class="link" onclick={() => { mode = "create"; error = ""; }}>+ New vault</button>
+      <button class="link" onclick={() => { chosen = "create"; error = ""; }}>+ New vault</button>
     {:else}
       <h2>Create a vault</h2>
       <p>Pick a name and a master password. It encrypts every saved host, and there is no recovery if you lose it.</p>
@@ -79,7 +83,7 @@
         <button type="submit" class="go" disabled={busy}>Create vault</button>
       </form>
       {#if vaults.length}
-        <button class="link" onclick={() => { mode = "pick"; error = ""; }}>Back to unlock</button>
+        <button class="link" onclick={() => { chosen = "pick"; error = ""; }}>Back to unlock</button>
       {/if}
     {/if}
   </div>
