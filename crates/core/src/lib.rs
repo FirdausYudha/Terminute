@@ -7,6 +7,7 @@
 //! [`HostMeta`] view sent to the UI never carries them.
 #![forbid(unsafe_code)]
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use cocoon::Cocoon;
@@ -61,6 +62,17 @@ pub struct Host {
 pub struct Group {
     pub id: String,
     pub name: String,
+}
+
+/// A portable bundle of hosts + groups for export/import. For a plaintext
+/// (shareable) export every `secret` is `None`; an encrypted backup just seals
+/// the whole [`Vault`] instead.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ExportDoc {
+    #[serde(default)]
+    pub groups: Vec<Group>,
+    #[serde(default)]
+    pub hosts: Vec<Host>,
 }
 
 /// Secret-free view of a host, safe to send to the frontend.
@@ -182,6 +194,59 @@ impl Vault {
             }
         }
     }
+
+    // --- export / import ----------------------------------------------------
+
+    /// A shareable bundle with every secret stripped.
+    pub fn export_plain(&self) -> ExportDoc {
+        ExportDoc {
+            groups: self.groups.clone(),
+            hosts: self
+                .hosts
+                .iter()
+                .map(|h| Host {
+                    secret: None,
+                    ..h.clone()
+                })
+                .collect(),
+        }
+    }
+
+    /// An encrypted backup: the whole vault (secrets included) sealed with a
+    /// password — the same seal as on-disk storage.
+    pub fn export_encrypted(&self, password: &str) -> Result<Vec<u8>, VaultError> {
+        self.encrypt(password)
+    }
+
+    /// Merge imported groups + hosts into this vault, assigning fresh ids so
+    /// nothing collides and remapping each host to its group's new id (dropping
+    /// a reference to a group that was not imported).
+    fn merge(&mut self, groups: Vec<Group>, hosts: Vec<Host>) {
+        let mut remap: HashMap<String, String> = HashMap::new();
+        for mut g in groups {
+            let old = std::mem::take(&mut g.id);
+            g.id = new_id();
+            remap.insert(old, g.id.clone());
+            self.groups.push(g);
+        }
+        for mut h in hosts {
+            h.id = new_id();
+            h.group_id = h.group_id.and_then(|gid| remap.get(&gid).cloned());
+            self.hosts.push(h);
+        }
+    }
+
+    /// Import a shareable bundle (no secrets).
+    pub fn import_plain(&mut self, doc: ExportDoc) {
+        self.merge(doc.groups, doc.hosts);
+    }
+
+    /// Import an encrypted backup (secrets included).
+    pub fn import_encrypted(&mut self, blob: &[u8], password: &str) -> Result<(), VaultError> {
+        let other = Vault::decrypt(blob, password)?;
+        self.merge(other.groups, other.hosts);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -255,5 +320,44 @@ mod tests {
 
         v.delete_host(&hid);
         assert!(v.hosts.is_empty());
+    }
+
+    #[test]
+    fn plain_export_drops_secrets() {
+        let doc = sample().export_plain();
+        assert_eq!(doc.hosts.len(), 1);
+        assert!(doc.hosts[0].secret.is_none());
+        let json = serde_json::to_string(&doc).unwrap();
+        assert!(!json.contains("hunter2"));
+    }
+
+    #[test]
+    fn encrypted_backup_round_trips_into_empty() {
+        let blob = sample().export_encrypted("pw").unwrap();
+        let mut dst = Vault::default();
+        dst.import_encrypted(&blob, "pw").unwrap();
+        assert_eq!(dst.hosts.len(), 1);
+        assert_eq!(dst.hosts[0].secret.as_deref(), Some("hunter2"));
+        // re-ided, and the host still points at its imported group
+        assert_eq!(dst.hosts[0].group_id.as_deref(), Some(dst.groups[0].id.as_str()));
+    }
+
+    #[test]
+    fn import_merges_reids_and_keeps_existing() {
+        let mut dst = sample();
+        let before_host = dst.hosts[0].id.clone();
+        let before_group = dst.groups[0].id.clone();
+
+        dst.import_plain(sample().export_plain());
+
+        // both sets kept
+        assert_eq!(dst.hosts.len(), 2);
+        assert_eq!(dst.groups.len(), 2);
+        // imported ids are fresh (no collision with the originals)
+        assert!(dst.hosts.iter().filter(|h| h.id == before_host).count() <= 1);
+        let imported = dst.hosts.iter().find(|h| h.id != before_host).unwrap();
+        assert_ne!(imported.group_id.as_deref(), Some(before_group.as_str()));
+        // the imported host points at the imported group, not the original
+        assert!(dst.groups.iter().any(|g| Some(g.id.as_str()) == imported.group_id.as_deref()));
     }
 }
