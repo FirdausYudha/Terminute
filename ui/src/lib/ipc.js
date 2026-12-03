@@ -25,6 +25,17 @@ export const api = {
     invoke("ssh_hostkey_decision", { sessionId, accept }),
 
   newWindow: () => invoke("window_new"),
+
+  themeGet: () => invoke("theme_get"),
+  themeSave: (theme) => invoke("theme_save", { theme }),
+  themePresets: () => invoke("theme_presets"),
+  chooseBackground: () => invoke("choose_background"),
+  exportHosts: (includeSecrets, password) =>
+    invoke("export_hosts", { includeSecrets, password: password ?? null }),
+  importHosts: (password) => invoke("import_hosts", { password: password ?? null }),
 };
 
 export const listen = (event, cb) => window.__TAURI__?.event?.listen(event, cb);
+
+// Turn an absolute local path into an asset: URL the webview can load.
+export const assetUrl = (p) => window.__TAURI__?.core?.convertFileSrc(p) ?? p;

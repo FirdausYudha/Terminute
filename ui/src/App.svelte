@@ -7,31 +7,17 @@
   import HostForm from "./lib/HostForm.svelte";
   import TabBar from "./lib/TabBar.svelte";
   import Terminal from "./lib/Terminal.svelte";
+  import Settings from "./lib/Settings.svelte";
+  import { loadTheme } from "./lib/appearance.js";
 
   let formOpen = false;
   let formHost = null;
+  let settingsOpen = false;
   let connectError = "";
 
   let hkOpen = false;
   let hkFp = "";
   let hkSession = null;
-
-  async function loadConfig() {
-    try {
-      const r = await fetch("./config.json");
-      if (r.ok) return await r.json();
-    } catch (_) {}
-    return {};
-  }
-
-  function applyBackground(cfg) {
-    const bg = document.getElementById("bg");
-    if (!bg) return;
-    const b = cfg.background || {};
-    if (b.image) bg.style.backgroundImage = `url("${b.image}")`;
-    bg.style.opacity = b.opacity ?? 0.35;
-    bg.style.filter = `blur(${b.blur ?? 0}px)`;
-  }
 
   function openForm(host) {
     formHost = host;
@@ -70,8 +56,8 @@
   }
 
   onMount(async () => {
-    applyBackground(await loadConfig());
     if (!hasTauri) return;
+    await loadTheme();
     await refreshVault();
     await listen("ssh-hostkey-prompt", (e) => {
       hkFp = e.payload.fingerprint;
@@ -97,6 +83,7 @@
       onEdit={openForm}
       onLock={lock}
       onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
+      onSettings={() => (settingsOpen = true)}
     />
     <main>
       {#if $sessions.length}
@@ -121,6 +108,10 @@
 
   {#if formOpen}
     <HostForm host={formHost} onClose={() => (formOpen = false)} />
+  {/if}
+
+  {#if settingsOpen}
+    <Settings onClose={() => (settingsOpen = false)} />
   {/if}
 
   {#if hkOpen}

@@ -1,0 +1,130 @@
+<script>
+  import { api } from "./ipc.js";
+  import { currentTheme, updateTheme } from "./appearance.js";
+
+  export let onClose;
+
+  let tab = "appearance";
+  let draft = structuredClone(currentTheme() || {});
+  let presets = [];
+
+  api.themePresets().then((p) => (presets = p)).catch(() => {});
+
+  function commit() {
+    draft = draft;
+    updateTheme(structuredClone(draft));
+  }
+
+  function usePreset(p) {
+    draft = structuredClone(p);
+    updateTheme(structuredClone(draft));
+  }
+
+  const chromeHex = [
+    ["accent", "Accent"],
+    ["panel", "Panel"],
+    ["field", "Field"],
+    ["border", "Border"],
+    ["fg", "Text"],
+  ];
+  const chromeFree = [
+    ["bg", "Workspace background (color or gradient)"],
+    ["bar", "Top bar"],
+  ];
+  const ansiNames = [
+    "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    "br black", "br red", "br green", "br yellow", "br blue", "br magenta", "br cyan", "br white",
+  ];
+</script>
+
+<div class="backdrop" onclick={onClose}>
+  <div class="panel" onclick={(e) => e.stopPropagation()}>
+    <header>
+      <strong>Settings</strong>
+      <button class="x" onclick={onClose}>✕</button>
+    </header>
+    <nav>
+      <button class:on={tab === "appearance"} onclick={() => (tab = "appearance")}>Appearance</button>
+      <button class:on={tab === "background"} onclick={() => (tab = "background")}>Background</button>
+      <button class:on={tab === "backup"} onclick={() => (tab = "backup")}>Backup</button>
+    </nav>
+
+    <div class="body">
+      {#if tab === "appearance" && draft.ui}
+        <section>
+          <h4>Presets</h4>
+          <div class="presets">
+            {#each presets as p (p.name)}
+              <button class="preset" onclick={() => usePreset(p)}>{p.name}</button>
+            {/each}
+          </div>
+        </section>
+
+        <section>
+          <h4>App colors</h4>
+          <div class="grid">
+            {#each chromeHex as [key, label]}
+              <label class="sw"><input type="color" bind:value={draft.ui[key]} oninput={commit} /><span>{label}</span></label>
+            {/each}
+          </div>
+          {#each chromeFree as [key, label]}
+            <label class="free"><span>{label}</span><input type="text" bind:value={draft.ui[key]} oninput={commit} /></label>
+          {/each}
+          <label class="free"><span>UI font</span><input type="text" bind:value={draft.ui_font} oninput={commit} /></label>
+        </section>
+
+        <section>
+          <h4>Terminal</h4>
+          <div class="grid">
+            <label class="sw"><input type="color" bind:value={draft.terminal.fg} oninput={commit} /><span>Text</span></label>
+            <label class="sw"><input type="color" bind:value={draft.terminal.cursor} oninput={commit} /><span>Cursor</span></label>
+          </div>
+          <div class="two">
+            <label class="free grow"><span>Font family</span><input type="text" bind:value={draft.terminal.font_family} oninput={commit} /></label>
+            <label class="free size"><span>Size</span><input type="number" min="6" max="48" bind:value={draft.terminal.font_size} oninput={commit} /></label>
+          </div>
+          <h5>ANSI palette</h5>
+          <div class="ansi">
+            {#each ansiNames as name, i}
+              <label class="sw"><input type="color" bind:value={draft.terminal.ansi[i]} oninput={commit} /><span>{name}</span></label>
+            {/each}
+          </div>
+        </section>
+      {/if}
+
+      {#if tab === "background"}
+        <section><p class="muted">Background controls.</p></section>
+      {/if}
+      {#if tab === "backup"}
+        <section><p class="muted">Export / import.</p></section>
+      {/if}
+    </div>
+  </div>
+</div>
+
+<style>
+  .backdrop { position: fixed; inset: 0; z-index: 9; display: flex; justify-content: flex-end; background: rgba(0, 0, 0, 0.45); }
+  .panel { width: 380px; max-width: 92vw; height: 100%; background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35); }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .x { background: none; border: 0; color: var(--fg); cursor: pointer; font-size: 14px; opacity: 0.7; }
+  nav { display: flex; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  nav button { flex: 1; background: var(--field); border: 1px solid var(--border); color: var(--fg); border-radius: 6px; padding: 6px; cursor: pointer; font-size: 12px; opacity: 0.8; }
+  nav button.on { background: var(--accent); color: #fff; opacity: 1; border-color: transparent; }
+  .body { flex: 1; overflow-y: auto; padding: 12px 14px; }
+  section { margin-bottom: 18px; }
+  h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
+  h5 { margin: 12px 0 6px; font-size: 11px; opacity: 0.7; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .preset { background: var(--field); border: 1px solid var(--border); color: var(--fg); border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 12px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .sw { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; opacity: 0.8; width: 54px; }
+  .sw input { width: 44px; height: 28px; border: 1px solid var(--border); border-radius: 5px; background: none; padding: 0; cursor: pointer; }
+  .sw span { white-space: nowrap; }
+  .free { display: flex; flex-direction: column; gap: 4px; font-size: 11px; opacity: 0.85; margin-top: 10px; }
+  .free input { background: var(--field); border: 1px solid var(--border); color: var(--fg); border-radius: 6px; padding: 7px 8px; font: 12px system-ui; }
+  .two { display: flex; gap: 10px; }
+  .grow { flex: 1; }
+  .size { width: 72px; }
+  .ansi { display: flex; flex-wrap: wrap; gap: 8px; }
+  .muted { opacity: 0.55; font-size: 12px; }
+</style>

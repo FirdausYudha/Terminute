@@ -5,13 +5,15 @@
   --panel: #1c1c26;
   --field: #0e0e14;
   --border: #333;
+  --ui-font: system-ui, sans-serif;
 }
 html, body {
   height: 100%;
   margin: 0;
   color: var(--fg);
   overflow: hidden;
-  font: 13px system-ui, sans-serif;
+  font-size: 13px;
+  font-family: var(--ui-font);
 }
 /* Default workspace background: a dark navy-blue gradient. A user image, when
    set, overlays this on #bg (Phase 3 makes the controls first-class). */

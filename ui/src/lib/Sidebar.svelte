@@ -6,6 +6,7 @@
   export let onEdit;       // (hostMeta | null) => void  (null = add)
   export let onLock;       // () => void
   export let onNewWindow;  // () => void
+  export let onSettings;   // () => void
 
   let query = "";
   let collapsed = new Set();
@@ -42,6 +43,7 @@
   <div class="actions">
     <button onclick={() => onEdit(null)}>+ Host</button>
     <button class="ghost" title="New window" onclick={onNewWindow}>Window</button>
+    <button class="ghost" title="Settings" onclick={onSettings}>⚙</button>
     <button class="ghost" onclick={onLock}>Lock</button>
   </div>
 

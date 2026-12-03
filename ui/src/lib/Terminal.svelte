@@ -3,12 +3,21 @@
   import { Terminal } from "@xterm/xterm";
   import { FitAddon } from "@xterm/addon-fit";
   import { api, listen } from "./ipc.js";
+  import { registerTerminal, xtermTheme, currentTheme } from "./appearance.js";
 
   export let sessionId;
   export let active = true;
 
-  let el, term, fit, ro;
+  let el, term, fit, ro, unregTheme;
   let unlistenData, unlistenClosed;
+
+  function restyle(t) {
+    if (!term || !t) return;
+    term.options.theme = xtermTheme(t.terminal);
+    term.options.fontFamily = t.terminal.font_family;
+    term.options.fontSize = t.terminal.font_size;
+    queueMicrotask(doFit);
+  }
 
   function doFit() {
     if (!fit || !term) return;
@@ -30,6 +39,8 @@
     fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
+    restyle(currentTheme());
+    unregTheme = registerTerminal(restyle);
     doFit();
 
     ro = new ResizeObserver(doFit);
@@ -46,6 +57,7 @@
 
   onDestroy(() => {
     ro?.disconnect();
+    unregTheme?.();
     unlistenData?.();
     unlistenClosed?.();
     term?.dispose();
