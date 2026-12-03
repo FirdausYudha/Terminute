@@ -1,7 +1,8 @@
 <script>
   import { onMount } from "svelte";
+  import { get } from "svelte/store";
   import { api, listen, hasTauri } from "./lib/ipc.js";
-  import { vaultState, sessions, activeSession, addSession, removeSession, refreshVault, connecting } from "./lib/state.js";
+  import { vaultState, sessions, activeSession, hosts, addSession, removeSession, refreshVault, connecting } from "./lib/state.js";
   import Icon from "./lib/Icon.svelte";
   import VaultUnlock from "./lib/VaultUnlock.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
@@ -13,6 +14,10 @@
   import Sftp from "./lib/Sftp.svelte";
   import Forwards from "./lib/Forwards.svelte";
   import Vaults from "./lib/Vaults.svelte";
+  import ContextMenu from "./lib/ContextMenu.svelte";
+  import Help from "./lib/Help.svelte";
+  import { getTerm } from "./lib/terminals.js";
+  import { captureCode } from "./lib/capture.js";
   import { loadTheme } from "./lib/appearance.js";
 
   let formOpen = false;
@@ -21,6 +26,8 @@
   let snippetsOpen = false;
   let forwardsOpen = false;
   let vaultsOpen = false;
+  let helpOpen = false;
+  let ctxMenu = null; // { x, y, items }
   let sftpHost = null;
   let sidebarOpen = true;
   let connectError = "";
@@ -66,6 +73,7 @@
   function onKey(e) {
     if (!(e.ctrlKey || e.metaKey)) return;
     if (e.key === ",") { e.preventDefault(); settingsOpen = true; return; }
+    if (e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); capture(false); return; }
     if (e.key === "Tab") { e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); return; }
     if (/^[1-9]$/.test(e.key)) {
       e.preventDefault();
@@ -80,6 +88,7 @@
         case "w": e.preventDefault(); closeActive(); break;
         case "b": e.preventDefault(); sidebarOpen = !sidebarOpen; break;
         case "l": e.preventDefault(); lock(); break;
+        case "s": e.preventDefault(); capture(true); break;
       }
     }
   }
@@ -109,6 +118,58 @@
   const openHost = (h) => connectTo(h.id, h.name);
   const duplicate = (s) => s.hostId && connectTo(s.hostId, s.title);
 
+  // --- Right-click menu actions ---------------------------------------------
+  const activeObj = () => $sessions.find((s) => s.id === $activeSession) || null;
+  const sendActive = (data) => { const id = $activeSession; if (id) api.sshSend(id, data).catch(() => {}); };
+  function duplicateActive() { const s = activeObj(); if (s?.hostId) connectTo(s.hostId, s.title); }
+  function duplicateInNewWindow() {
+    const s = activeObj();
+    if (s?.hostId) api.newWindowConnect(s.hostId).catch((e) => (connectError = String(e)));
+    else api.newWindow().catch(() => {});
+  }
+  async function copySel() {
+    const sel = getTerm($activeSession)?.getSelection?.();
+    if (sel) { try { await navigator.clipboard.writeText(sel); } catch (_) {} }
+  }
+  async function pasteClip() {
+    const id = $activeSession;
+    if (!id) return;
+    try { const txt = await navigator.clipboard.readText(); if (txt) api.sshSend(id, txt).catch(() => {}); } catch (_) {}
+  }
+  async function capture(withBg) {
+    const r = await captureCode(withBg, $activeSession).catch((e) => ({ ok: false, reason: String(e) }));
+    if (!r.ok && r.reason) connectError = r.reason;
+  }
+
+  function openContextMenu(e) {
+    if (e.defaultPrevented) return; // a more specific menu (host row) handled it
+    e.preventDefault();
+    const has = !!$activeSession;
+    ctxMenu = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "New window", fn: () => api.newWindow().catch(() => {}) },
+        { label: "New tab", fn: () => openForm(null) },
+        { label: "Duplicate", fn: duplicateActive, disabled: !has },
+        { label: "Duplicate in new window", fn: duplicateInNewWindow, disabled: !has },
+        { label: "Switch vault", fn: () => (vaultsOpen = true) },
+        { sep: true },
+        { label: "Copy", fn: copySel, disabled: !has },
+        { label: "Paste", fn: pasteClip, disabled: !has },
+        { sep: true },
+        { label: "Capture code (with background)", hint: "Ctrl+Shift+S", fn: () => capture(true), disabled: !has },
+        { label: "Capture code (no background)", hint: "Ctrl+Alt+S", fn: () => capture(false), disabled: !has },
+        { sep: true },
+        { label: "Force stop process", hint: "Ctrl+C", fn: () => sendActive("\x03"), disabled: !has },
+        { label: "Pause process", hint: "Ctrl+Z", fn: () => sendActive("\x1a"), disabled: !has },
+        { sep: true },
+        { label: "Help", fn: () => (helpOpen = true) },
+        { label: "Exit", danger: true, fn: () => api.appExit().catch(() => {}) },
+      ],
+    };
+  }
+
   async function lock() {
     await api.vaultLock();
     await refreshVault();
@@ -123,6 +184,11 @@
     if (!hasTauri) return;
     await loadTheme();
     await refreshVault();
+    // Auto-connect when this window was opened via "Duplicate in new window".
+    if (get(vaultState).unlocked) {
+      const pending = await api.takePendingConnect().catch(() => null);
+      if (pending) { const h = get(hosts).find((x) => x.id === pending); if (h) connectTo(h.id, h.name); }
+    }
     await listen("ssh-hostkey-prompt", (e) => {
       hkFp = e.payload.fingerprint;
       hkSession = e.payload.session_id;
@@ -134,7 +200,7 @@
   });
 </script>
 
-<svelte:window onmousemove={onMouseMove} onmouseup={onMouseUp} onkeydown={onKey} />
+<svelte:window onmousemove={onMouseMove} onmouseup={onMouseUp} onkeydown={onKey} oncontextmenu={openContextMenu} />
 
 <div id="bg"></div>
 <div id="tint"></div>
@@ -213,6 +279,14 @@
 
   {#if vaultsOpen}
     <Vaults onClose={() => (vaultsOpen = false)} />
+  {/if}
+
+  {#if helpOpen}
+    <Help onClose={() => (helpOpen = false)} />
+  {/if}
+
+  {#if ctxMenu}
+    <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={ctxMenu.items} onClose={() => (ctxMenu = null)} />
   {/if}
 
   {#if sftpHost}

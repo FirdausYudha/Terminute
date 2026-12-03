@@ -28,6 +28,11 @@ export const api = {
     invoke("ssh_hostkey_decision", { sessionId, accept }),
 
   newWindow: () => invoke("window_new"),
+  newWindowConnect: (hostId) => invoke("window_new_connect", { hostId }),
+  takePendingConnect: () => invoke("take_pending_connect"),
+  appExit: () => invoke("app_exit"),
+  openUrl: (url) => invoke("open_url", { url }),
+  captureSave: (bytes) => invoke("capture_save", { bytes }),
 
   themeGet: () => invoke("theme_get"),
   themeSave: (theme) => invoke("theme_save", { theme }),

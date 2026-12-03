@@ -43,6 +43,8 @@ struct AppState {
     pending_hostkey: Arc<Mutex<HashMap<String, PendingHostKey>>>,
     sftp: Arc<Mutex<HashMap<String, Arc<Sftp>>>>,
     forwards: Arc<Mutex<HashMap<String, (Forward, ForwardMeta)>>>,
+    /// Host id a freshly opened window should auto-connect to (duplicate in new window).
+    pending_connect: Arc<Mutex<Option<String>>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1071,6 +1073,66 @@ async fn window_new(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Open a new window that auto-connects to `host_id` on load.
+#[tauri::command]
+async fn window_new_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    host_id: String,
+) -> Result<(), String> {
+    *state.pending_connect.lock().await = Some(host_id);
+    window_new(app).await
+}
+
+/// A new window calls this once on load to pick up a pending auto-connect.
+#[tauri::command]
+async fn take_pending_connect(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    Ok(state.pending_connect.lock().await.take())
+}
+
+#[tauri::command]
+async fn app_exit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Open a URL in the user's default browser (used for the GitHub link in Help).
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("only http(s) urls".into());
+    }
+    #[cfg(target_os = "windows")]
+    let r = std::process::Command::new("cmd")
+        .args(["/C", "start", "", &url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(&url).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Save PNG bytes (a code capture) via a native save dialog.
+#[tauri::command]
+async fn capture_save(app: AppHandle, bytes: Vec<u8>) -> Result<Option<String>, String> {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let name = format!("terminute-capture-{ts}.png");
+    let Some(fp) = app
+        .dialog()
+        .file()
+        .set_file_name(&name)
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = fp.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -1094,6 +1156,11 @@ fn main() {
             ssh_close,
             ssh_hostkey_decision,
             window_new,
+            window_new_connect,
+            take_pending_connect,
+            app_exit,
+            open_url,
+            capture_save,
             theme_get,
             theme_save,
             theme_presets,

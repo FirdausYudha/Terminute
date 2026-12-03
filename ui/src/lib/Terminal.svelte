@@ -4,11 +4,12 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { api, listen } from "./ipc.js";
   import { registerTerminal, xtermTheme, currentTheme } from "./appearance.js";
+  import { registerTerm } from "./terminals.js";
 
   export let sessionId;
   export let active = true;
 
-  let el, term, fit, ro, unregTheme;
+  let el, term, fit, ro, unregTheme, unregTerm;
   let unlistenData, unlistenClosed;
 
   function restyle(t) {
@@ -41,6 +42,7 @@
     term.open(el);
     restyle(currentTheme());
     unregTheme = registerTerminal(restyle);
+    unregTerm = registerTerm(sessionId, term);
     doFit();
 
     ro = new ResizeObserver(doFit);
@@ -58,6 +60,7 @@
   onDestroy(() => {
     ro?.disconnect();
     unregTheme?.();
+    unregTerm?.();
     unlistenData?.();
     unlistenClosed?.();
     term?.dispose();
