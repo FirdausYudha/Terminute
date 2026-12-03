@@ -658,6 +658,53 @@ async fn choose_background(app: AppHandle) -> Result<Option<String>, String> {
     Ok(Some(dest.to_string_lossy().into_owned()))
 }
 
+/// Image MIME from magic bytes (users sometimes save, e.g., an AVIF as .png,
+/// and CSS data: URLs don't content-sniff), falling back to the extension.
+fn image_mime(bytes: &[u8], ext: Option<&str>) -> &'static str {
+    if bytes.len() >= 12 {
+        if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) { return "image/png"; }
+        if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) { return "image/jpeg"; }
+        if bytes.starts_with(b"GIF8") { return "image/gif"; }
+        if &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" { return "image/webp"; }
+        if bytes.starts_with(&[0x42, 0x4D]) { return "image/bmp"; }
+        if &bytes[4..8] == b"ftyp" {
+            match &bytes[8..12] {
+                b"avif" | b"avis" => return "image/avif",
+                b"heic" | b"heix" | b"mif1" => return "image/heic",
+                _ => {}
+            }
+        }
+    }
+    match ext {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("bmp") => "image/bmp",
+        Some("avif") => "image/avif",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Read a stored background image and return it as a data: URL. We serve it this
+/// way (instead of the asset protocol) because the asset scope does not reliably
+/// match the app-data path on Windows. Reads are confined to the backgrounds dir.
+#[tauri::command]
+async fn background_data_url(app: AppHandle, path: String) -> Result<String, String> {
+    // Resolve by file name only: backgrounds are UUID-named directly in the
+    // backgrounds dir, so this reads from there and can't be used to traverse out.
+    let name = std::path::Path::new(&path)
+        .file_name()
+        .ok_or("bad background path")?;
+    let file = backgrounds_dir(&app).join(name);
+    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+    let ext = file.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase());
+    let mime = image_mime(&bytes, ext.as_deref());
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:{};base64,{}", mime, b64))
+}
+
 // ---------------------------------------------------------------------------
 // Export / import
 // ---------------------------------------------------------------------------
@@ -1173,6 +1220,7 @@ fn main() {
             theme_save,
             theme_presets,
             choose_background,
+            background_data_url,
             export_hosts,
             import_hosts,
             snippet_list,

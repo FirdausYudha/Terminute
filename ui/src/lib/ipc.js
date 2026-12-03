@@ -38,6 +38,7 @@ export const api = {
   themeSave: (theme) => invoke("theme_save", { theme }),
   themePresets: () => invoke("theme_presets"),
   chooseBackground: () => invoke("choose_background"),
+  backgroundUrl: (path) => invoke("background_data_url", { path }),
   exportHosts: (includeSecrets, password) =>
     invoke("export_hosts", { includeSecrets, password: password ?? null }),
   importHosts: (password) => invoke("import_hosts", { password: password ?? null }),
@@ -62,6 +63,3 @@ export const api = {
 };
 
 export const listen = (event, cb) => window.__TAURI__?.event?.listen(event, cb);
-
-// Turn an absolute local path into an asset: URL the webview can load.
-export const assetUrl = (p) => window.__TAURI__?.core?.convertFileSrc(p) ?? p;
