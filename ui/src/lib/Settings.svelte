@@ -50,10 +50,15 @@
   }
 
   async function pickBg() {
-    const path = await api.chooseBackground().catch(() => null);
-    if (path) {
-      draft.background.image = path;
-      commit();
+    msg = "";
+    try {
+      const path = await api.chooseBackground();
+      if (path) {
+        draft.background.image = path;
+        commit();
+      }
+    } catch (e) {
+      msg = String(e);
     }
   }
   function clearBg() {
@@ -257,8 +262,8 @@
             <input type="password" bind:value={importPw} /></label>
           <button class="preset" style="margin-top:10px" onclick={doImport}>Import from file…</button>
         </section>
-        {#if msg}<p class="muted">{msg}</p>{/if}
       {/if}
+      {#if msg}<p class="muted">{msg}</p>{/if}
     </div>
   </div>
 </div>
