@@ -82,12 +82,9 @@ async function applyBackgroundLayers(b) {
       if (bgCache.path === b.image) {
         url = bgCache.url;
       } else {
-        url = await api.backgroundUrl(b.image).catch(() => null);
+        try { url = api.backgroundUrl(b.image); } catch { url = null; }
         bgCache = { path: b.image, url };
       }
-      // Theme may have changed while awaiting; bail if the image moved on.
-      const cur = get(theme);
-      if (cur && cur.background && cur.background.image !== b.image) return;
     } else {
       bgCache = { path: null, url: null };
     }
