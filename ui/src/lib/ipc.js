@@ -39,7 +39,9 @@ export const api = {
   themeSave: (theme) => invoke("theme_save", { theme }),
   themePresets: () => invoke("theme_presets"),
   chooseBackground: () => invoke("choose_background"),
-  backgroundUrl: (path) => invoke("background_data_url", { path }),
+  // Resolve a stored background to a bgimg:// URL the webview can stream.
+  backgroundUrl: (path) =>
+    window.__TAURI__.core.convertFileSrc(String(path).split(/[\\/]/).pop(), "bgimg"),
   exportHosts: (includeSecrets, password) =>
     invoke("export_hosts", { includeSecrets, password: password ?? null }),
   importHosts: (password) => invoke("import_hosts", { password: password ?? null }),

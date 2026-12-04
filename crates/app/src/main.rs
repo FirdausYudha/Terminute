@@ -683,9 +683,8 @@ async fn choose_background(app: AppHandle) -> Result<Option<String>, String> {
     let Some(fp) = picked else { return Ok(None) };
     let src = fp.into_path().map_err(|e| e.to_string())?;
 
-    // ponytail: no size cap (user wants any GIF). The data: URL path base64s the
-    // whole file through IPC, so a very large image costs that much memory;
-    // switch to a streaming custom protocol if that becomes a problem.
+    // No size cap (user wants any GIF). Backgrounds are streamed over the
+    // bgimg:// protocol (see serve_background), so large files don't hit IPC.
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("img");
     let dest = backgrounds_dir(&app).join(format!("{}.{}", uuid::Uuid::new_v4(), ext));
     std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
@@ -720,23 +719,88 @@ fn image_mime(bytes: &[u8], ext: Option<&str>) -> &'static str {
     }
 }
 
-/// Read a stored background image and return it as a data: URL. We serve it this
-/// way (instead of the asset protocol) because the asset scope does not reliably
-/// match the app-data path on Windows. Reads are confined to the backgrounds dir.
-#[tauri::command]
-async fn background_data_url(app: AppHandle, path: String) -> Result<String, String> {
-    // Resolve by file name only: backgrounds are UUID-named directly in the
-    // backgrounds dir, so this reads from there and can't be used to traverse out.
-    let name = std::path::Path::new(&path)
-        .file_name()
-        .ok_or("bad background path")?;
-    let file = backgrounds_dir(&app).join(name);
-    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
-    let ext = file.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase());
+/// Parse an HTTP `Range: bytes=start-end` header into an inclusive byte range.
+fn parse_range(h: &str, total: u64) -> Option<(u64, u64)> {
+    let spec = h.trim().strip_prefix("bytes=")?;
+    let (s, e) = spec.split_once('-')?;
+    let start: u64 = if s.is_empty() { 0 } else { s.parse().ok()? };
+    let end: u64 = if e.is_empty() { total.saturating_sub(1) } else { e.parse().ok()? };
+    if total == 0 || start > end || end >= total {
+        return None;
+    }
+    Some((start, end))
+}
+
+/// Serve a stored background over the `bgimg://` protocol. Streams bytes straight
+/// from the backgrounds dir (with Range support) instead of base64-ing the whole
+/// file through IPC, so large images (100s of MB) load reliably. Resolves by file
+/// name only, so it can't read outside the backgrounds dir.
+fn serve_background(
+    app: &AppHandle,
+    req: &tauri::http::Request<Vec<u8>>,
+) -> tauri::http::Response<std::borrow::Cow<'static, [u8]>> {
+    use std::borrow::Cow;
+    use std::io::{Read, Seek, SeekFrom};
+    use tauri::http::{header, Response, StatusCode};
+
+    let nf = || {
+        Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Cow::Owned(Vec::new()))
+            .unwrap()
+    };
+
+    let Some(fname) = std::path::Path::new(req.uri().path().trim_start_matches('/')).file_name()
+    else {
+        return nf();
+    };
+    let file = backgrounds_dir(app).join(fname);
+    let Ok(meta) = std::fs::metadata(&file) else {
+        return nf();
+    };
+    let total = meta.len();
+    let ext = file
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase());
+
+    if let Some((start, end)) = req
+        .headers()
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|h| parse_range(h, total))
+    {
+        let len = end - start + 1;
+        let read = (|| {
+            let mut f = std::fs::File::open(&file).ok()?;
+            f.seek(SeekFrom::Start(start)).ok()?;
+            let mut buf = vec![0u8; len as usize];
+            f.read_exact(&mut buf).ok()?;
+            Some(buf)
+        })();
+        let Some(buf) = read else { return nf() };
+        let mime = image_mime(&buf, ext.as_deref());
+        return Response::builder()
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::ACCEPT_RANGES, "bytes")
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"))
+            .header(header::CONTENT_LENGTH, len)
+            .body(Cow::Owned(buf))
+            .unwrap();
+    }
+
+    let Ok(bytes) = std::fs::read(&file) else {
+        return nf();
+    };
     let mime = image_mime(&bytes, ext.as_deref());
-    use base64::Engine;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    Ok(format!("data:{};base64,{}", mime, b64))
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_LENGTH, bytes.len())
+        .body(Cow::Owned(bytes))
+        .unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -1225,6 +1289,7 @@ async fn capture_save(app: AppHandle, bytes: Vec<u8>) -> Result<Option<String>, 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("bgimg", |ctx, req| serve_background(ctx.app_handle(), &req))
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             vault_status,
@@ -1255,7 +1320,6 @@ fn main() {
             theme_save,
             theme_presets,
             choose_background,
-            background_data_url,
             export_hosts,
             import_hosts,
             snippet_list,
