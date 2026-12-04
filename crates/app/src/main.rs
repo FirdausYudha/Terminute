@@ -204,6 +204,23 @@ async fn vault_change_password(
     Ok(())
 }
 
+/// Permanently delete a vault file. If it is the currently open one, lock it.
+/// The UI confirms first; this cannot be undone.
+#[tauri::command]
+async fn vault_delete(app: AppHandle, state: State<'_, AppState>, name: String) -> Result<(), String> {
+    let clean = sanitize_vault_name(&name)?;
+    let path = vault_file(&app, &name)?;
+    if !path.exists() {
+        return Err("no such vault".into());
+    }
+    std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+    let mut guard = state.vault.lock().await;
+    if guard.as_ref().is_some_and(|vs| vs.name == clean) {
+        *guard = None;
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Hosts / groups (require an unlocked vault)
 // ---------------------------------------------------------------------------
@@ -1198,6 +1215,7 @@ fn main() {
             vault_unlock,
             vault_lock,
             vault_change_password,
+            vault_delete,
             host_list,
             group_list,
             host_save,

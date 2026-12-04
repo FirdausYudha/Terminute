@@ -18,6 +18,7 @@
   let curPw = "";
   let nextPw = "";
   let nextConfirm = "";
+  let delTo = "";
   let error = "";
   let ok = "";
   let busy = false;
@@ -52,6 +53,16 @@
     nextPw !== nextConfirm ? (error = "New passwords do not match.")
     : run(() => api.vaultChangePassword(curPw, nextPw), "Password changed.",
         () => { curPw = nextPw = nextConfirm = ""; });
+
+  function doDelete() {
+    if (!delTo) { error = "Pick a vault."; return; }
+    if (!confirm(`Delete vault "${delTo}"? This permanently removes its saved hosts and keys and cannot be undone.`)) return;
+    const wasCurrent = delTo === $vaultState.current;
+    const name = delTo;
+    run(async () => { await api.vaultDelete(name); await refreshVault(); delTo = ""; },
+        wasCurrent ? "" : `Deleted "${name}".`,
+        wasCurrent ? onClose : null);
+  }
 </script>
 
 <div class="backdrop" onclick={onClose}>
@@ -70,6 +81,7 @@
       {/if}
       <button class:on={view === "new"} onclick={() => go("new")}>New</button>
       <button class:on={view === "password"} onclick={() => go("password")}>Password</button>
+      <button class:on={view === "delete"} onclick={() => go("delete")}>Delete</button>
     </nav>
 
     <div class="body">
@@ -85,11 +97,17 @@
         <input type="password" placeholder="password" bind:value={newPw} />
         <input type="password" placeholder="confirm password" bind:value={newConfirm} />
         <button class="go" disabled={busy} onclick={doCreate}>Create and open</button>
-      {:else}
+      {:else if view === "password"}
         <input type="password" placeholder="current password" bind:value={curPw} />
         <input type="password" placeholder="new password" bind:value={nextPw} />
         <input type="password" placeholder="confirm new password" bind:value={nextConfirm} />
         <button class="go" disabled={busy} onclick={doChangePw}>Change password</button>
+      {:else}
+        <select bind:value={delTo}>
+          <option value="" disabled>Choose a vault…</option>
+          {#each $vaultState.vaults as v (v)}<option value={v}>{v}{v === $vaultState.current ? " (open)" : ""}</option>{/each}
+        </select>
+        <button class="go danger" disabled={busy} onclick={doDelete}>Delete vault</button>
       {/if}
 
       {#if error}<div class="err">{error}</div>{/if}
@@ -142,6 +160,7 @@
     font: 13px system-ui;
   }
   .go:disabled { opacity: 0.6; cursor: default; }
+  .go.danger { background: #c0392b; }
   .err { color: #ff6b6b; font-size: 12px; }
   .ok { color: #4caf87; font-size: 12px; }
 </style>
