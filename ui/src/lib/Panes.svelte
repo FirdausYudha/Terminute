@@ -10,6 +10,7 @@
     focusPane,
     splitWith,
     movePane,
+    movePaneToEdge,
     setRatio,
     removeSession,
   } from "./state.js";
@@ -83,6 +84,7 @@
     e.preventDefault();
     hoverPane = sid;
     hoverSide = sideFromEvent(e, e.currentTarget);
+    edgeSide = null;
   }
   function onDrop(e, sid) {
     e.preventDefault();
@@ -100,6 +102,24 @@
   // pane drag (any pane but itself).
   $: canDrop = (sid) =>
     ($dragWs && $dragWs !== $activeWs) || ($dragPane && $dragPane !== sid);
+
+  // Outer edge zones let a dragged pane become a full-side column/row (root
+  // split). Only shown while dragging a pane within a multi-pane workspace.
+  $: edgeActive = !!$dragPane && isSplit;
+  let edgeSide = null;
+  function onEdgeOver(e, side) {
+    e.preventDefault();
+    edgeSide = side;
+    hoverPane = null;
+  }
+  function onEdgeDrop(e, side) {
+    e.preventDefault();
+    const pane = $dragPane;
+    dragPane.set(null);
+    edgeSide = null;
+    if (pane) movePaneToEdge(side, pane);
+  }
+  $: if (!$dragPane) edgeSide = null;
   function previewStyle(side) {
     switch (side) {
       case "left": return "left:0; top:0; width:50%; height:100%";
@@ -158,6 +178,14 @@
   {#each dividers as d (d.id)}
     <div class="divider" style={divStyle(d)} onpointerdown={(e) => startResize(e, d)}></div>
   {/each}
+
+  {#if edgeActive}
+    <div class="edge left" ondragover={(e) => onEdgeOver(e, "left")} ondrop={(e) => onEdgeDrop(e, "left")}></div>
+    <div class="edge right" ondragover={(e) => onEdgeOver(e, "right")} ondrop={(e) => onEdgeDrop(e, "right")}></div>
+    <div class="edge top" ondragover={(e) => onEdgeOver(e, "top")} ondrop={(e) => onEdgeDrop(e, "top")}></div>
+    <div class="edge bottom" ondragover={(e) => onEdgeOver(e, "bottom")} ondrop={(e) => onEdgeDrop(e, "bottom")}></div>
+    {#if edgeSide}<div class="preview edge-preview" style={previewStyle(edgeSide)}></div>{/if}
+  {/if}
 </div>
 
 <style>
@@ -220,4 +248,11 @@
     pointer-events: none;
     transition: all 0.08s ease;
   }
+  /* Outer drop zones: thin bands along the workspace edges for root splits. */
+  .edge { position: absolute; z-index: 6; }
+  .edge.left { left: 0; top: 0; width: 15%; height: 100%; }
+  .edge.right { right: 0; top: 0; width: 15%; height: 100%; }
+  .edge.top { left: 15%; width: 70%; top: 0; height: 15%; }
+  .edge.bottom { left: 15%; width: 70%; bottom: 0; height: 15%; }
+  .edge-preview { z-index: 6; }
 </style>

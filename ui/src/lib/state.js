@@ -177,6 +177,30 @@ export function movePane(targetSid, side, draggedSid) {
   activeWs.set(tgt.id);
 }
 
+// Move a pane to an outer edge of its workspace: split at the ROOT so the pane
+// becomes a full-height column / full-width row (e.g. turn a top/bottom stack
+// into side-by-side). `side` is left|right|top|bottom.
+export function movePaneToEdge(side, draggedSid) {
+  if (!draggedSid) return;
+  const list = get(workspaces);
+  const w = list.find((x) => sessionsIn(x.layout).includes(draggedSid));
+  if (!w) return;
+  const pruned = prune(w.layout, draggedSid);
+  if (!pruned) return; // the only pane; nothing to reposition
+  const dir = side === "left" || side === "right" ? "row" : "col";
+  const first = side === "left" || side === "top";
+  const layout = {
+    t: "split",
+    id: ++_nid,
+    dir,
+    a: first ? leaf(draggedSid) : pruned,
+    b: first ? pruned : leaf(draggedSid),
+    r: 0.5,
+  };
+  workspaces.set(list.map((x) => (x.id === w.id ? { ...x, layout, focused: draggedSid } : x)));
+  activeWs.set(w.id);
+}
+
 export function setRatio(nodeId, r) {
   const clamped = Math.min(0.9, Math.max(0.1, r));
   workspaces.update((list) =>
