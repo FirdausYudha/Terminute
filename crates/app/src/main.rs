@@ -615,6 +615,24 @@ fn backgrounds_dir(app: &AppHandle) -> PathBuf {
     dir
 }
 
+/// Delete every stored background except the one the current theme uses, so the
+/// folder doesn't accumulate every image ever picked. Called on app exit.
+fn prune_backgrounds(app: &AppHandle) {
+    let keep = std::fs::read_to_string(appearance_path(app))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Theme>(&s).ok())
+        .and_then(|t| t.background.image)
+        .and_then(|p| std::path::Path::new(&p).file_name().map(|n| n.to_os_string()));
+    if let Ok(rd) = std::fs::read_dir(backgrounds_dir(app)) {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.is_file() && p.file_name().map(|n| n.to_os_string()) != keep {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+}
+
 #[tauri::command]
 async fn theme_get(app: AppHandle) -> Result<Theme, String> {
     Ok(std::fs::read_to_string(appearance_path(&app))
@@ -1239,6 +1257,13 @@ fn main() {
             forward_list,
             forward_remove
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the Terminute application");
+        .build(tauri::generate_context!())
+        .expect("error while building the Terminute application")
+        .run(|app, event| {
+            // Clear piled-up background images when the app exits, keeping the
+            // one currently in use so it still shows on next launch.
+            if let tauri::RunEvent::Exit = event {
+                prune_backgrounds(app);
+            }
+        });
 }
