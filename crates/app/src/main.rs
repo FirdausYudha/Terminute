@@ -648,10 +648,9 @@ async fn choose_background(app: AppHandle) -> Result<Option<String>, String> {
     let Some(fp) = picked else { return Ok(None) };
     let src = fp.into_path().map_err(|e| e.to_string())?;
 
-    let meta = std::fs::metadata(&src).map_err(|e| e.to_string())?;
-    if meta.len() > 15 * 1024 * 1024 {
-        return Err("image too large (max 15 MB)".into());
-    }
+    // ponytail: no size cap (user wants any GIF). The data: URL path base64s the
+    // whole file through IPC, so a very large image costs that much memory;
+    // switch to a streaming custom protocol if that becomes a problem.
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("img");
     let dest = backgrounds_dir(&app).join(format!("{}.{}", uuid::Uuid::new_v4(), ext));
     std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
