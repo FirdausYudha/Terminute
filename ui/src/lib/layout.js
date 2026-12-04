@@ -32,6 +32,22 @@ export function prune(node, sid) {
   return { ...node, a, b };
 }
 
+// Insert `node` beside the leaf showing `targetSid`, splitting it in the
+// direction implied by `side` (left/right -> row, top/bottom -> col). `node`
+// takes the left/top slot for "left"/"top", else the right/bottom slot.
+export function insertBeside(tree, targetSid, node, side, id) {
+  const dir = side === "left" || side === "right" ? "row" : "col";
+  const first = side === "left" || side === "top";
+  return mapLeaf(tree, targetSid, (lf) => ({
+    t: "split",
+    id,
+    dir,
+    a: first ? node : lf,
+    b: first ? lf : node,
+    r: 0.5,
+  }));
+}
+
 export function setR(node, id, r) {
   if (!node || node.t === "leaf") return node;
   if (node.id === id) return { ...node, r };

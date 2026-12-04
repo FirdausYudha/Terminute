@@ -6,8 +6,10 @@
     workspaces,
     activeWs,
     dragWs,
+    dragPane,
     focusPane,
     splitWith,
+    movePane,
     setRatio,
     removeSession,
   } from "./state.js";
@@ -24,7 +26,7 @@
   $: focusedSid = ws ? ws.focused : null;
   $: isSplit = !!root && root.t === "split";
 
-  $: if (!$dragWs) hoverPane = null;
+  $: if (!$dragWs && !$dragPane) hoverPane = null;
 
   async function closePane(sid) {
     await api.sshClose(sid).catch(() => {});
@@ -84,13 +86,20 @@
   }
   function onDrop(e, sid) {
     e.preventDefault();
-    const dropped = $dragWs;
     const side = sideFromEvent(e, e.currentTarget);
+    const pane = $dragPane;
+    const ws = $dragWs;
     dragWs.set(null);
+    dragPane.set(null);
     hoverPane = null;
-    if (!dropped) return;
-    splitWith(sid, side, dropped);
+    if (pane) movePane(sid, side, pane);
+    else if (ws) splitWith(sid, side, ws);
   }
+
+  // A pane is a valid drop target for a tab drag (from another workspace) or a
+  // pane drag (any pane but itself).
+  $: canDrop = (sid) =>
+    ($dragWs && $dragWs !== $activeWs) || ($dragPane && $dragPane !== sid);
   function previewStyle(side) {
     switch (side) {
       case "left": return "left:0; top:0; width:50%; height:100%";
@@ -114,7 +123,13 @@
       onpointerdown={() => r && focusPane(s.id)}
     >
       {#if isSplit}
-        <div class="phead">
+        <div
+          class="phead"
+          title="Drag to move this pane"
+          draggable="true"
+          ondragstart={() => dragPane.set(s.id)}
+          ondragend={() => dragPane.set(null)}
+        >
           <span class="ptitle">{s.title}</span>
           <button
             class="pclose"
@@ -126,7 +141,7 @@
       <div class="pbody">
         <Terminal sessionId={s.id} active={!!r && s.id === focusedSid} />
       </div>
-      {#if $dragWs && r && $dragWs !== $activeWs}
+      {#if r && canDrop(s.id)}
         <div
           class="drop"
           ondragover={(e) => onDragOver(e, s.id)}
@@ -169,7 +184,9 @@
     padding: 0 4px 0 8px;
     font-size: 11px;
     opacity: 0.8;
+    cursor: grab;
   }
+  .phead:active { cursor: grabbing; }
   .ptitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pclose {
     background: none;

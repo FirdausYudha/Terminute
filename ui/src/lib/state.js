@@ -1,6 +1,6 @@
 import { writable, derived, get } from "svelte/store";
 import { api } from "./ipc.js";
-import { leaf, sessionsIn, mapLeaf, prune, setR } from "./layout.js";
+import { leaf, sessionsIn, mapLeaf, prune, setR, insertBeside } from "./layout.js";
 
 export const vaultState = writable({ unlocked: false, current: null, vaults: [] });
 export const hosts = writable([]); // HostMeta[]
@@ -18,6 +18,8 @@ export const activeWs = writable(null);
 export const broadcast = writable(false);
 // A workspace tab being dragged (drives the split drop zones).
 export const dragWs = writable(null);
+// A single pane (session id) being dragged within/between workspaces.
+export const dragPane = writable(null);
 
 // The focused session of the active workspace. Read-only here; change it with
 // focusPane / selectWorkspaceByIndex / cycleWorkspace.
@@ -143,6 +145,36 @@ export function splitWith(targetSid, side, draggedWsId) {
       .filter((w) => w.id !== draggedWsId)
       .map((w) => (w.id === target.id ? { ...w, layout: newLayout, focused: focus } : w)));
   activeWs.set(target.id);
+}
+
+// Move an existing pane next to another pane (same or different workspace):
+// detach it from where it is, then re-insert it on `side` of the target.
+export function movePane(targetSid, side, draggedSid) {
+  if (!draggedSid || draggedSid === targetSid) return;
+  const list = get(workspaces);
+  const src = list.find((w) => sessionsIn(w.layout).includes(draggedSid));
+  const tgt = list.find((w) => sessionsIn(w.layout).includes(targetSid));
+  if (!src || !tgt) return;
+
+  if (src.id === tgt.id) {
+    const pruned = prune(src.layout, draggedSid);
+    if (!pruned) return; // target gone too (can't happen: target != dragged)
+    const layout = insertBeside(pruned, targetSid, leaf(draggedSid), side, ++_nid);
+    workspaces.set(list.map((w) =>
+      w.id === src.id ? { ...w, layout, focused: draggedSid } : w));
+  } else {
+    const prunedSrc = prune(src.layout, draggedSid);
+    const tgtLayout = insertBeside(tgt.layout, targetSid, leaf(draggedSid), side, ++_nid);
+    const out = [];
+    for (const w of list) {
+      if (w.id === tgt.id) out.push({ ...w, layout: tgtLayout, focused: draggedSid });
+      else if (w.id === src.id) {
+        if (prunedSrc) out.push({ ...w, layout: prunedSrc, focused: sessionsIn(prunedSrc)[0] });
+      } else out.push(w);
+    }
+    workspaces.set(out);
+  }
+  activeWs.set(tgt.id);
 }
 
 export function setRatio(nodeId, r) {
