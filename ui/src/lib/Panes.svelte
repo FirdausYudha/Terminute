@@ -6,8 +6,11 @@
     workspaces,
     activeWs,
     dragWs,
+    dragPane,
     focusPane,
     splitWith,
+    movePane,
+    movePaneToEdge,
     setRatio,
     removeSession,
   } from "./state.js";
@@ -24,7 +27,7 @@
   $: focusedSid = ws ? ws.focused : null;
   $: isSplit = !!root && root.t === "split";
 
-  $: if (!$dragWs) hoverPane = null;
+  $: if (!$dragWs && !$dragPane) hoverPane = null;
 
   async function closePane(sid) {
     await api.sshClose(sid).catch(() => {});
@@ -81,16 +84,42 @@
     e.preventDefault();
     hoverPane = sid;
     hoverSide = sideFromEvent(e, e.currentTarget);
+    edgeSide = null;
   }
   function onDrop(e, sid) {
     e.preventDefault();
-    const dropped = $dragWs;
     const side = sideFromEvent(e, e.currentTarget);
+    const pane = $dragPane;
+    const ws = $dragWs;
     dragWs.set(null);
+    dragPane.set(null);
     hoverPane = null;
-    if (!dropped) return;
-    splitWith(sid, side, dropped);
+    if (pane) movePane(sid, side, pane);
+    else if (ws) splitWith(sid, side, ws);
   }
+
+  // A pane is a valid drop target for a tab drag (from another workspace) or a
+  // pane drag (any pane but itself).
+  $: canDrop = (sid) =>
+    ($dragWs && $dragWs !== $activeWs) || ($dragPane && $dragPane !== sid);
+
+  // Outer edge zones let a dragged pane become a full-side column/row (root
+  // split). Only shown while dragging a pane within a multi-pane workspace.
+  $: edgeActive = !!$dragPane && isSplit;
+  let edgeSide = null;
+  function onEdgeOver(e, side) {
+    e.preventDefault();
+    edgeSide = side;
+    hoverPane = null;
+  }
+  function onEdgeDrop(e, side) {
+    e.preventDefault();
+    const pane = $dragPane;
+    dragPane.set(null);
+    edgeSide = null;
+    if (pane) movePaneToEdge(side, pane);
+  }
+  $: if (!$dragPane) edgeSide = null;
   function previewStyle(side) {
     switch (side) {
       case "left": return "left:0; top:0; width:50%; height:100%";
@@ -114,7 +143,13 @@
       onpointerdown={() => r && focusPane(s.id)}
     >
       {#if isSplit}
-        <div class="phead">
+        <div
+          class="phead"
+          title="Drag to move this pane"
+          draggable="true"
+          ondragstart={() => dragPane.set(s.id)}
+          ondragend={() => dragPane.set(null)}
+        >
           <span class="ptitle">{s.title}</span>
           <button
             class="pclose"
@@ -126,7 +161,7 @@
       <div class="pbody">
         <Terminal sessionId={s.id} active={!!r && s.id === focusedSid} />
       </div>
-      {#if $dragWs && r && $dragWs !== $activeWs}
+      {#if r && canDrop(s.id)}
         <div
           class="drop"
           ondragover={(e) => onDragOver(e, s.id)}
@@ -143,6 +178,14 @@
   {#each dividers as d (d.id)}
     <div class="divider" style={divStyle(d)} onpointerdown={(e) => startResize(e, d)}></div>
   {/each}
+
+  {#if edgeActive}
+    <div class="edge left" ondragover={(e) => onEdgeOver(e, "left")} ondrop={(e) => onEdgeDrop(e, "left")}></div>
+    <div class="edge right" ondragover={(e) => onEdgeOver(e, "right")} ondrop={(e) => onEdgeDrop(e, "right")}></div>
+    <div class="edge top" ondragover={(e) => onEdgeOver(e, "top")} ondrop={(e) => onEdgeDrop(e, "top")}></div>
+    <div class="edge bottom" ondragover={(e) => onEdgeOver(e, "bottom")} ondrop={(e) => onEdgeDrop(e, "bottom")}></div>
+    {#if edgeSide}<div class="preview edge-preview" style={previewStyle(edgeSide)}></div>{/if}
+  {/if}
 </div>
 
 <style>
@@ -169,7 +212,9 @@
     padding: 0 4px 0 8px;
     font-size: 11px;
     opacity: 0.8;
+    cursor: grab;
   }
+  .phead:active { cursor: grabbing; }
   .ptitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pclose {
     background: none;
@@ -203,4 +248,11 @@
     pointer-events: none;
     transition: all 0.08s ease;
   }
+  /* Outer drop zones: thin bands along the workspace edges for root splits. */
+  .edge { position: absolute; z-index: 6; }
+  .edge.left { left: 0; top: 0; width: 15%; height: 100%; }
+  .edge.right { right: 0; top: 0; width: 15%; height: 100%; }
+  .edge.top { left: 15%; width: 70%; top: 0; height: 15%; }
+  .edge.bottom { left: 15%; width: 70%; bottom: 0; height: 15%; }
+  .edge-preview { z-index: 6; }
 </style>
