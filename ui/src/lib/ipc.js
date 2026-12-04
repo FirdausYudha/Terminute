@@ -11,6 +11,7 @@ export const api = {
   vaultLock: () => invoke("vault_lock"),
   vaultChangePassword: (current, next) =>
     invoke("vault_change_password", { current, new: next }),
+  vaultDelete: (name) => invoke("vault_delete", { name }),
 
   hostList: () => invoke("host_list"),
   groupList: () => invoke("group_list"),
