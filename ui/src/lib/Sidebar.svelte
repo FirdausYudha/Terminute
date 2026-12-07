@@ -64,6 +64,12 @@
     await refreshHosts();
   }
 
+  async function delGroup(g) {
+    if (!confirm(`Delete group "${g.name}"? Its hosts move to Ungrouped.`)) return;
+    await api.groupDelete(g.id);
+    await refreshHosts();
+  }
+
   // Custom right-click menu (replaces the webview's native one).
   let menu = null; // { x, y, host }
   const openMenu = (e, h) => { e.preventDefault(); menu = { x: e.clientX, y: e.clientY, host: h }; };
@@ -113,10 +119,13 @@
   <div class="list">
     {#each grouped as { group, items } (group.id)}
       <div class="group">
-        <button class="ghead" onclick={() => toggle(group.id)}>
-          <span class="chev">{collapsed.has(group.id) ? "▸" : "▾"}</span>{group.name}
-          <span class="count">{items.length}</span>
-        </button>
+        <div class="ghead-row">
+          <button class="ghead" onclick={() => toggle(group.id)}>
+            <span class="chev">{collapsed.has(group.id) ? "▸" : "▾"}</span>{group.name}
+            <span class="count">{items.length}</span>
+          </button>
+          <button class="grp-del" title="Delete group" onclick={() => delGroup(group)}>🗑</button>
+        </div>
         {#if !collapsed.has(group.id)}
           {#each items as h (h.id)}
             <div class="host" class:busy={isConnecting(h)} onclick={() => onConnect(h)} oncontextmenu={(e) => openMenu(e, h)}>
@@ -232,8 +241,10 @@
   }
   .resizer:hover { background: rgba(108, 92, 231, 0.35); }
   .list { flex: 1; overflow-y: auto; padding-bottom: 10px; }
+  .ghead-row { display: flex; align-items: center; }
   .ghead {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     text-align: left;
     background: none;
     border: 0;
@@ -249,6 +260,18 @@
     gap: 4px;
   }
   .ghead.plain { cursor: default; }
+  .grp-del {
+    flex: 0 0 auto;
+    background: none;
+    border: 0;
+    color: var(--fg);
+    opacity: 0;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 4px 10px 2px 4px;
+  }
+  .ghead-row:hover .grp-del { opacity: 0.6; }
+  .ghead-row:hover .grp-del:hover { opacity: 1; }
   .chev { width: 12px; display: inline-block; }
   .count { margin-left: auto; opacity: 0.6; }
   .host {
