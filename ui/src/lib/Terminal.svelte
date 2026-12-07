@@ -50,21 +50,25 @@
     ro.observe(el);
     term.onData((d) => sessionId && routeInput(sessionId, d));
 
-    // Ctrl+Shift+C copies the selection, Ctrl+Shift+V pastes. Returning false
-    // keeps the keys from reaching the shell (plain Ctrl+C stays SIGINT).
+    // Ctrl+V (or Ctrl+Shift+V) pastes, Ctrl+Shift+C copies. Plain Ctrl+C stays
+    // SIGINT. Paste is handled exactly once here: preventDefault stops the
+    // browser's native paste event (xterm would otherwise paste again), and
+    // returning false stops xterm sending ^V - which PSReadLine/ConPTY treats as
+    // its own paste, the cause of the local CMD/PowerShell double paste.
     term.attachCustomKeyEventHandler((e) => {
-      if (e.type !== "keydown" || !e.ctrlKey || !e.shiftKey) return true;
+      if (e.type !== "keydown" || !e.ctrlKey) return true;
       const k = e.key.toLowerCase();
-      if (k === "c") {
-        const sel = term.getSelection();
-        if (sel) navigator.clipboard.writeText(sel).catch(() => {});
-        return false;
-      }
       if (k === "v") {
+        e.preventDefault();
         navigator.clipboard
           .readText()
           .then((t) => t && sessionId && routeInput(sessionId, t))
           .catch(() => {});
+        return false;
+      }
+      if (k === "c" && e.shiftKey) {
+        const sel = term.getSelection();
+        if (sel) navigator.clipboard.writeText(sel).catch(() => {});
         return false;
       }
       return true;
