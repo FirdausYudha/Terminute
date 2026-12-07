@@ -16,7 +16,7 @@
   import Vaults from "./lib/Vaults.svelte";
   import ContextMenu from "./lib/ContextMenu.svelte";
   import Help from "./lib/Help.svelte";
-  import { getTerm } from "./lib/terminals.js";
+  import { getTerm, initTermStream } from "./lib/terminals.js";
   import { captureCode } from "./lib/capture.js";
   import { loadTheme } from "./lib/appearance.js";
 
@@ -206,6 +206,10 @@
 
   onMount(async () => {
     if (!hasTauri) return;
+    // Attach the shared terminal output listener before any shell can be opened,
+    // so no early PTY output (notably the ConPTY cursor query shells block on) is
+    // dropped in the gap before a terminal mounts.
+    await initTermStream();
     await loadTheme();
     await refreshVault();
     // Auto-connect when this window was opened via "Duplicate in new window".
