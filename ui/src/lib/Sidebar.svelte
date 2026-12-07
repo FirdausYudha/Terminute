@@ -7,6 +7,7 @@
   export let onEdit;       // (hostMeta | null) => void  (null = add)
   export let onLock;       // () => void
   export let onNewWindow;  // () => void
+  export let onLocal;      // (MouseEvent) => void  (open local shell menu)
   export let onSettings;   // () => void
   export let onSnippets;   // () => void
   export let onForwards;   // () => void
@@ -27,6 +28,7 @@
   $: actions = [
     { key: "host", label: "New host", title: "New host  (Ctrl+Shift+N)", icon: "plus", fn: () => onEdit(null), primary: true },
     { key: "window", label: "New window", title: "New window", icon: "monitor", fn: onNewWindow },
+    { key: "local", label: "New local shell", title: "New local shell", icon: "terminal", fn: onLocal },
     { key: "vaults", label: "Vaults", title: "Vaults: switch or change password", icon: "layers", fn: onVaults },
     { key: "lock", label: "Lock", title: "Lock vault  (Ctrl+Shift+L)", icon: "lock", fn: onLock },
     { key: "snippets", label: "Snippets", title: "Snippets", icon: "zap", fn: onSnippets },

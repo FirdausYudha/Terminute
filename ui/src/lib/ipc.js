@@ -25,6 +25,7 @@ export const api = {
   sshSend: (sessionId, data) => invoke("ssh_send", { sessionId, data }),
   sshResize: (sessionId, cols, rows) => invoke("ssh_resize", { sessionId, cols, rows }),
   sshClose: (sessionId) => invoke("ssh_close", { sessionId }),
+  localConnect: (shell, elevated) => invoke("local_connect", { req: { shell, elevated } }),
   hostkeyDecision: (sessionId, accept) =>
     invoke("ssh_hostkey_decision", { sessionId, accept }),
 

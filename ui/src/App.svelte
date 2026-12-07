@@ -113,6 +113,35 @@
   const openHost = (h) => connectTo(h.id, h.name);
   const duplicate = (s) => s.hostId && connectTo(s.hostId, s.title);
 
+  // --- Local shells ---------------------------------------------------------
+  const isWin = navigator.platform.startsWith("Win");
+  const localShells = isWin
+    ? [
+        { label: "PowerShell", shell: "powershell", elevated: false },
+        { label: "PowerShell (Admin)", shell: "powershell", elevated: true },
+        { label: "CMD", shell: "cmd", elevated: false },
+        { label: "CMD (Admin)", shell: "cmd", elevated: true },
+      ]
+    : [{ label: "Shell", shell: "default", elevated: false }];
+
+  async function openLocal(entry) {
+    try {
+      const id = await api.localConnect(entry.shell, entry.elevated);
+      // An elevated request relaunches the app as admin; no tab to open here.
+      if (id && id !== "__relaunch__") addSession({ id, title: entry.label, hostId: null });
+    } catch (e) {
+      connectError = `Local shell failed: ${e}`;
+    }
+  }
+
+  function openLocalMenu(e) {
+    ctxMenu = {
+      x: e?.clientX ?? 60,
+      y: e?.clientY ?? 120,
+      items: localShells.map((s) => ({ label: s.label, fn: () => openLocal(s) })),
+    };
+  }
+
   // --- Right-click menu actions ---------------------------------------------
   const activeObj = () => $sessions.find((s) => s.id === $activeSession) || null;
   const sendActive = (data) => { const id = $activeSession; if (id) api.sshSend(id, data).catch(() => {}); };
@@ -215,6 +244,7 @@
         onEdit={openForm}
         onLock={lock}
         onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
+        onLocal={openLocalMenu}
         onSettings={() => (settingsOpen = true)}
         onSnippets={() => (snippetsOpen = true)}
         onForwards={() => (forwardsOpen = true)}

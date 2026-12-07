@@ -18,6 +18,7 @@
     layers: ["M12 2 2 7l10 5 10-5-10-5z", "M2 12l10 5 10-5", "M2 17l10 5 10-5"],
     "chevron-left": ["M15 6l-6 6 6 6"],
     "chevron-right": ["M9 6l6 6-6 6"],
+    terminal: ["M4 17l6-6-6-6", "M12 19h8"],
   };
 
   $: d = paths[name] || [];
