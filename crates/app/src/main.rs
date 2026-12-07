@@ -238,7 +238,11 @@ async fn vault_change_password(
 /// Permanently delete a vault file. If it is the currently open one, lock it.
 /// The UI confirms first; this cannot be undone.
 #[tauri::command]
-async fn vault_delete(app: AppHandle, state: State<'_, AppState>, name: String) -> Result<(), String> {
+async fn vault_delete(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<(), String> {
     let clean = sanitize_vault_name(&name)?;
     let path = vault_file(&app, &name)?;
     if !path.exists() {
@@ -620,10 +624,7 @@ async fn local_connect(
             .args([
                 "-NoProfile",
                 "-Command",
-                &format!(
-                    "Start-Process -FilePath '{}' -Verb RunAs",
-                    exe.display()
-                ),
+                &format!("Start-Process -FilePath '{}' -Verb RunAs", exe.display()),
             ])
             .spawn()
             .map_err(|e| e.to_string())?;
@@ -721,7 +722,11 @@ fn prune_backgrounds(app: &AppHandle) {
         .ok()
         .and_then(|s| serde_json::from_str::<Theme>(&s).ok())
         .and_then(|t| t.background.image)
-        .and_then(|p| std::path::Path::new(&p).file_name().map(|n| n.to_os_string()));
+        .and_then(|p| {
+            std::path::Path::new(&p)
+                .file_name()
+                .map(|n| n.to_os_string())
+        });
     if let Ok(rd) = std::fs::read_dir(backgrounds_dir(app)) {
         for entry in rd.flatten() {
             let p = entry.path();
@@ -777,11 +782,21 @@ async fn choose_background(app: AppHandle) -> Result<Option<String>, String> {
 /// and CSS data: URLs don't content-sniff), falling back to the extension.
 fn image_mime(bytes: &[u8], ext: Option<&str>) -> &'static str {
     if bytes.len() >= 12 {
-        if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) { return "image/png"; }
-        if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) { return "image/jpeg"; }
-        if bytes.starts_with(b"GIF8") { return "image/gif"; }
-        if &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" { return "image/webp"; }
-        if bytes.starts_with(&[0x42, 0x4D]) { return "image/bmp"; }
+        if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+            return "image/png";
+        }
+        if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            return "image/jpeg";
+        }
+        if bytes.starts_with(b"GIF8") {
+            return "image/gif";
+        }
+        if &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+            return "image/webp";
+        }
+        if bytes.starts_with(&[0x42, 0x4D]) {
+            return "image/bmp";
+        }
         if &bytes[4..8] == b"ftyp" {
             match &bytes[8..12] {
                 b"avif" | b"avis" => return "image/avif",
@@ -806,7 +821,11 @@ fn parse_range(h: &str, total: u64) -> Option<(u64, u64)> {
     let spec = h.trim().strip_prefix("bytes=")?;
     let (s, e) = spec.split_once('-')?;
     let start: u64 = if s.is_empty() { 0 } else { s.parse().ok()? };
-    let end: u64 = if e.is_empty() { total.saturating_sub(1) } else { e.parse().ok()? };
+    let end: u64 = if e.is_empty() {
+        total.saturating_sub(1)
+    } else {
+        e.parse().ok()?
+    };
     if total == 0 || start > end || end >= total {
         return None;
     }
@@ -866,7 +885,10 @@ fn serve_background(
             .status(StatusCode::PARTIAL_CONTENT)
             .header(header::CONTENT_TYPE, mime)
             .header(header::ACCEPT_RANGES, "bytes")
-            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"))
+            .header(
+                header::CONTENT_RANGE,
+                format!("bytes {start}-{end}/{total}"),
+            )
             .header(header::CONTENT_LENGTH, len)
             .body(Cow::Owned(buf))
             .unwrap();
@@ -1359,7 +1381,10 @@ async fn capture_save(app: AppHandle, bytes: Vec<u8>) -> Result<Option<String>, 
     };
     let mut path = fp.into_path().map_err(|e| e.to_string())?;
     // A custom name typed without an extension saves as "All Files"; keep it a PNG.
-    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("png"))
+    {
         let mut os = path.into_os_string();
         os.push(".png");
         path = PathBuf::from(os);
