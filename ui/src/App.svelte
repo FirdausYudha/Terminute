@@ -113,6 +113,35 @@
   const openHost = (h) => connectTo(h.id, h.name);
   const duplicate = (s) => s.hostId && connectTo(s.hostId, s.title);
 
+  // --- Local shells ---------------------------------------------------------
+  const isWin = navigator.platform.startsWith("Win");
+  const localShells = isWin
+    ? [
+        { label: "PowerShell", shell: "powershell", elevated: false },
+        { label: "PowerShell (Admin)", shell: "powershell", elevated: true },
+        { label: "CMD", shell: "cmd", elevated: false },
+        { label: "CMD (Admin)", shell: "cmd", elevated: true },
+      ]
+    : [{ label: "Shell", shell: "default", elevated: false }];
+
+  async function openLocal(entry) {
+    try {
+      const id = await api.localConnect(entry.shell, entry.elevated);
+      // An elevated request relaunches the app as admin; no tab to open here.
+      if (id && id !== "__relaunch__") addSession({ id, title: entry.label, hostId: null });
+    } catch (e) {
+      connectError = `Local shell failed: ${e}`;
+    }
+  }
+
+  function openLocalMenu(e) {
+    ctxMenu = {
+      x: e?.clientX ?? 60,
+      y: e?.clientY ?? 120,
+      items: localShells.map((s) => ({ label: s.label, fn: () => openLocal(s) })),
+    };
+  }
+
   // --- Right-click menu actions ---------------------------------------------
   const activeObj = () => $sessions.find((s) => s.id === $activeSession) || null;
   const sendActive = (data) => { const id = $activeSession; if (id) api.sshSend(id, data).catch(() => {}); };
@@ -215,6 +244,7 @@
         onEdit={openForm}
         onLock={lock}
         onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
+        onLocal={openLocalMenu}
         onSettings={() => (settingsOpen = true)}
         onSnippets={() => (snippetsOpen = true)}
         onForwards={() => (forwardsOpen = true)}
@@ -233,7 +263,17 @@
       {/if}
       <div class="panes">
         {#if $sessions.length === 0 && !$connecting.length}
-          <div class="hint">Pick a host from the left to connect.</div>
+          <div class="hint">
+            <div class="empty">
+              <p>Pick a host from the left to connect,</p>
+              <p class="or">or open a local shell:</p>
+              <div class="local-row">
+                {#each localShells as s (s.label)}
+                  <button class="local-btn" onclick={() => openLocal(s)}>{s.label}</button>
+                {/each}
+              </div>
+            </div>
+          </div>
         {/if}
         {#if $connecting.length}
           <div class="hint connecting">
@@ -331,6 +371,20 @@
     z-index: 1;
   }
   .hint.connecting { z-index: 2; opacity: 1; }
+  .empty { text-align: center; line-height: 1.7; }
+  .empty .or { opacity: 0.8; margin-top: 10px; }
+  .local-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .local-btn {
+    background: var(--field);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    border-radius: 7px;
+    padding: 7px 12px;
+    font: 12px system-ui;
+    cursor: pointer;
+    opacity: 0.95;
+  }
+  .local-btn:hover { background: rgba(108, 92, 231, 0.22); border-color: var(--accent); }
   .pill {
     display: flex;
     align-items: center;

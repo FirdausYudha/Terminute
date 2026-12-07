@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use terminute_core::{AuthKind, ExportDoc, Host, Snippet, Snippets, Vault};
+use terminute_local::{is_elevated, open_local, LocalSession};
 use terminute_ssh::{connect, Auth, DirEntry, Forward, HostKeyRequest, Session, Sftp, SshParams};
 use terminute_theme::Theme;
 use tokio::sync::{mpsc, oneshot, Mutex};
@@ -36,10 +37,40 @@ struct VaultState {
     name: String,
 }
 
+/// A live shell, either remote (SSH) or local (PTY). Both expose the same
+/// `send` / `resize` / `close`, so the IPC commands drive them identically.
+enum Sess {
+    Ssh(Session),
+    Local(LocalSession),
+}
+
+impl Sess {
+    async fn send(&self, data: Vec<u8>) -> Result<(), String> {
+        match self {
+            Sess::Ssh(s) => s.send(data).await.map_err(|e| e.to_string()),
+            Sess::Local(s) => s.send(data).await,
+        }
+    }
+
+    async fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+        match self {
+            Sess::Ssh(s) => s.resize(cols, rows).await.map_err(|e| e.to_string()),
+            Sess::Local(s) => s.resize(cols, rows).await,
+        }
+    }
+
+    async fn close(&self) -> Result<(), String> {
+        match self {
+            Sess::Ssh(s) => s.close().await.map_err(|e| e.to_string()),
+            Sess::Local(s) => s.close().await,
+        }
+    }
+}
+
 #[derive(Default)]
 struct AppState {
     vault: Arc<Mutex<Option<VaultState>>>,
-    sessions: Arc<Mutex<HashMap<String, Session>>>,
+    sessions: Arc<Mutex<HashMap<String, Sess>>>,
     pending_hostkey: Arc<Mutex<HashMap<String, PendingHostKey>>>,
     sftp: Arc<Mutex<HashMap<String, Arc<Sftp>>>>,
     forwards: Arc<Mutex<HashMap<String, (Forward, ForwardMeta)>>>,
@@ -530,33 +561,84 @@ async fn ssh_connect(
     );
 
     let conn = connect(params, hk_tx).await.map_err(|e| e.to_string())?;
-    let (session, mut out) = conn.open_shell().await.map_err(|e| e.to_string())?;
+    let (session, out) = conn.open_shell().await.map_err(|e| e.to_string())?;
 
-    // Stream shell output to the frontend, tagged with the session id.
-    {
-        let app = app.clone();
-        let sessions = state.sessions.clone();
-        let session_id = session_id.clone();
-        tokio::spawn(async move {
-            while let Some(bytes) = out.recv().await {
-                let _ = app.emit(
-                    "ssh-data",
-                    DataEvent {
-                        session_id: session_id.clone(),
-                        bytes,
-                    },
-                );
-            }
-            sessions.lock().await.remove(&session_id);
-            let _ = app.emit("ssh-closed", &session_id);
-        });
-    }
-
+    spawn_stream(app.clone(), state.sessions.clone(), session_id.clone(), out);
     state
         .sessions
         .lock()
         .await
-        .insert(session_id.clone(), session);
+        .insert(session_id.clone(), Sess::Ssh(session));
+    Ok(session_id)
+}
+
+/// Pipe a shell's raw output to the frontend as `ssh-data` events, and on EOF
+/// drop the session and emit `ssh-closed`. Shared by SSH and local shells.
+fn spawn_stream(
+    app: AppHandle,
+    sessions: Arc<Mutex<HashMap<String, Sess>>>,
+    session_id: String,
+    mut out: mpsc::Receiver<Vec<u8>>,
+) {
+    tokio::spawn(async move {
+        while let Some(bytes) = out.recv().await {
+            let _ = app.emit(
+                "ssh-data",
+                DataEvent {
+                    session_id: session_id.clone(),
+                    bytes,
+                },
+            );
+        }
+        sessions.lock().await.remove(&session_id);
+        let _ = app.emit("ssh-closed", &session_id);
+    });
+}
+
+/// Which local shell to open, and whether it must run elevated.
+#[derive(Deserialize)]
+struct LocalReq {
+    /// `"powershell"` / `"cmd"` on Windows; anything else is the OS default shell.
+    shell: String,
+    /// Windows only: request an Administrator shell.
+    #[serde(default)]
+    elevated: bool,
+}
+
+/// Open a local PTY shell (CMD / PowerShell / `$SHELL`). An elevated request on
+/// a non-elevated Windows app relaunches the whole app as Administrator (one UAC
+/// prompt) and returns `"__relaunch__"`; otherwise returns the new session id.
+#[tauri::command]
+async fn local_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    req: LocalReq,
+) -> Result<String, String> {
+    if cfg!(windows) && req.elevated && !is_elevated() {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "Start-Process -FilePath '{}' -Verb RunAs",
+                    exe.display()
+                ),
+            ])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        app.exit(0);
+        return Ok("__relaunch__".into());
+    }
+
+    let (session, out) = open_local(&req.shell, 80, 24)?;
+    let session_id = uuid::Uuid::new_v4().to_string();
+    spawn_stream(app.clone(), state.sessions.clone(), session_id.clone(), out);
+    state
+        .sessions
+        .lock()
+        .await
+        .insert(session_id.clone(), Sess::Local(session));
     Ok(session_id)
 }
 
@@ -567,7 +649,7 @@ async fn ssh_send(
     data: String,
 ) -> Result<(), String> {
     match state.sessions.lock().await.get(&session_id) {
-        Some(s) => s.send(data.into_bytes()).await.map_err(|e| e.to_string()),
+        Some(s) => s.send(data.into_bytes()).await,
         None => Err("no such session".into()),
     }
 }
@@ -1310,6 +1392,7 @@ fn main() {
             ssh_resize,
             ssh_close,
             ssh_hostkey_decision,
+            local_connect,
             window_new,
             window_new_connect,
             take_pending_connect,
