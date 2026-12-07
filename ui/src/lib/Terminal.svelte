@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from "svelte";
   import { Terminal } from "@xterm/xterm";
   import { FitAddon } from "@xterm/addon-fit";
-  import { api, listen } from "./ipc.js";
+  import { api } from "./ipc.js";
   import { registerTerminal, xtermTheme, currentTheme } from "./appearance.js";
   import { registerTerm } from "./terminals.js";
   import { routeInput } from "./state.js";
@@ -11,7 +11,6 @@
   export let active = true;
 
   let el, term, fit, ro, unregTheme, unregTerm;
-  let unlistenData, unlistenClosed;
 
   function restyle(t) {
     if (!term || !t) return;
@@ -43,38 +42,39 @@
     term.open(el);
     restyle(currentTheme());
     unregTheme = registerTerminal(restyle);
-    unregTerm = registerTerm(sessionId, term);
     doFit();
 
     ro = new ResizeObserver(doFit);
     ro.observe(el);
     term.onData((d) => sessionId && routeInput(sessionId, d));
 
-    // Ctrl+Shift+C copies the selection, Ctrl+Shift+V pastes. Returning false
-    // keeps the keys from reaching the shell (plain Ctrl+C stays SIGINT).
+    // Register (and flush any output buffered before mount) only after onData is
+    // attached, so xterm's reply to the ConPTY cursor query in that buffer is
+    // routed back to the shell instead of being dropped.
+    unregTerm = registerTerm(sessionId, term);
+
+    // Ctrl+V (or Ctrl+Shift+V) pastes, Ctrl+Shift+C copies. Plain Ctrl+C stays
+    // SIGINT. Paste is handled exactly once here: preventDefault stops the
+    // browser's native paste event (xterm would otherwise paste again), and
+    // returning false stops xterm sending ^V - which PSReadLine/ConPTY treats as
+    // its own paste, the cause of the local CMD/PowerShell double paste.
     term.attachCustomKeyEventHandler((e) => {
-      if (e.type !== "keydown" || !e.ctrlKey || !e.shiftKey) return true;
+      if (e.type !== "keydown" || !e.ctrlKey) return true;
       const k = e.key.toLowerCase();
-      if (k === "c") {
-        const sel = term.getSelection();
-        if (sel) navigator.clipboard.writeText(sel).catch(() => {});
-        return false;
-      }
       if (k === "v") {
+        e.preventDefault();
         navigator.clipboard
           .readText()
           .then((t) => t && sessionId && routeInput(sessionId, t))
           .catch(() => {});
         return false;
       }
+      if (k === "c" && e.shiftKey) {
+        const sel = term.getSelection();
+        if (sel) navigator.clipboard.writeText(sel).catch(() => {});
+        return false;
+      }
       return true;
-    });
-
-    unlistenData = await listen("ssh-data", (e) => {
-      if (e.payload.session_id === sessionId) term.write(new Uint8Array(e.payload.bytes));
-    });
-    unlistenClosed = await listen("ssh-closed", (e) => {
-      if (e.payload === sessionId) term.writeln("\r\n[disconnected]");
     });
   });
 
@@ -82,8 +82,6 @@
     ro?.disconnect();
     unregTheme?.();
     unregTerm?.();
-    unlistenData?.();
-    unlistenClosed?.();
     term?.dispose();
   });
 </script>
