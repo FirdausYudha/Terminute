@@ -263,7 +263,17 @@
       {/if}
       <div class="panes">
         {#if $sessions.length === 0 && !$connecting.length}
-          <div class="hint">Pick a host from the left to connect.</div>
+          <div class="hint">
+            <div class="empty">
+              <p>Pick a host from the left to connect,</p>
+              <p class="or">or open a local shell:</p>
+              <div class="local-row">
+                {#each localShells as s (s.label)}
+                  <button class="local-btn" onclick={() => openLocal(s)}>{s.label}</button>
+                {/each}
+              </div>
+            </div>
+          </div>
         {/if}
         {#if $connecting.length}
           <div class="hint connecting">
@@ -361,6 +371,20 @@
     z-index: 1;
   }
   .hint.connecting { z-index: 2; opacity: 1; }
+  .empty { text-align: center; line-height: 1.7; }
+  .empty .or { opacity: 0.8; margin-top: 10px; }
+  .local-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .local-btn {
+    background: var(--field);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    border-radius: 7px;
+    padding: 7px 12px;
+    font: 12px system-ui;
+    cursor: pointer;
+    opacity: 0.95;
+  }
+  .local-btn:hover { background: rgba(108, 92, 231, 0.22); border-color: var(--accent); }
   .pill {
     display: flex;
     align-items: center;
