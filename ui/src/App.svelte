@@ -134,11 +134,15 @@
     }
   }
 
-  function openLocalMenu(e) {
+  // The sidebar "+" opens this: add a saved host, or open a local shell.
+  function openNewMenu(e) {
     ctxMenu = {
       x: e?.clientX ?? 60,
       y: e?.clientY ?? 120,
-      items: localShells.map((s) => ({ label: s.label, fn: () => openLocal(s) })),
+      items: [
+        { label: "New host", fn: () => openForm(null) },
+        ...localShells.map((s) => ({ label: s.label, fn: () => openLocal(s) })),
+      ],
     };
   }
 
@@ -248,7 +252,7 @@
         onEdit={openForm}
         onLock={lock}
         onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
-        onLocal={openLocalMenu}
+        onNew={openNewMenu}
         onSettings={() => (settingsOpen = true)}
         onSnippets={() => (snippetsOpen = true)}
         onForwards={() => (forwardsOpen = true)}
