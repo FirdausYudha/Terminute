@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { get } from "svelte/store";
   import { api, listen, hasTauri } from "./lib/ipc.js";
-  import { vaultState, sessions, activeSession, hosts, addSession, removeSession, refreshVault, connecting, cycleWorkspace, selectWorkspaceByIndex } from "./lib/state.js";
+  import { vaultState, sessions, activeSession, hosts, addSession, addSessionSplit, removeSession, markClosing, handleClosed, refreshVault, connecting, cycleWorkspace, selectWorkspaceByIndex } from "./lib/state.js";
   import Icon from "./lib/Icon.svelte";
   import VaultUnlock from "./lib/VaultUnlock.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
@@ -16,7 +16,7 @@
   import Vaults from "./lib/Vaults.svelte";
   import ContextMenu from "./lib/ContextMenu.svelte";
   import Help from "./lib/Help.svelte";
-  import { getTerm, initTermStream } from "./lib/terminals.js";
+  import { getTerm, initTermStream, setClosedHandler } from "./lib/terminals.js";
   import { captureCode } from "./lib/capture.js";
   import { loadTheme } from "./lib/appearance.js";
 
@@ -64,6 +64,7 @@
   async function closeActive() {
     const id = $activeSession;
     if (!id) return;
+    markClosing(id);
     await api.sshClose(id).catch(() => {});
     removeSession(id);
   }
@@ -97,16 +98,47 @@
     formOpen = true;
   }
 
+  // Hosts the user cancelled mid-connect: when the pending sshConnect finally
+  // resolves, we close it instead of opening a tab.
+  const cancelledConnects = new Set();
+
   async function connectTo(hostId, title) {
     connectError = "";
+    if (get(connecting).some((c) => c.id === hostId)) return; // already connecting
+    cancelledConnects.delete(hostId);
     connecting.update((l) => [...l, { id: hostId, name: title }]);
     try {
       const id = await api.sshConnect({ host_id: hostId });
+      if (cancelledConnects.delete(hostId)) { await api.sshClose(id).catch(() => {}); return; }
       addSession({ id, title, hostId });
     } catch (e) {
-      connectError = `Connect failed: ${e}`;
+      if (!cancelledConnects.delete(hostId)) connectError = `Connect failed: ${e}`;
     } finally {
       connecting.update((l) => l.filter((c) => c.id !== hostId));
+    }
+  }
+
+  // Cancel a connect in flight: drop the spinner now; close the session if it
+  // still manages to connect.
+  function cancelConnect(hostId) {
+    cancelledConnects.add(hostId);
+    connecting.update((l) => l.filter((c) => c.id !== hostId));
+  }
+
+  // Connect a host and open it as a split beside an existing pane (drag-drop).
+  async function connectHostSplit(targetSid, side, host) {
+    connectError = "";
+    if (get(connecting).some((c) => c.id === host.id)) return;
+    cancelledConnects.delete(host.id);
+    connecting.update((l) => [...l, { id: host.id, name: host.name }]);
+    try {
+      const id = await api.sshConnect({ host_id: host.id });
+      if (cancelledConnects.delete(host.id)) { await api.sshClose(id).catch(() => {}); return; }
+      addSessionSplit({ id, title: host.name, hostId: host.id }, targetSid, side);
+    } catch (e) {
+      if (!cancelledConnects.delete(host.id)) connectError = `Connect failed: ${e}`;
+    } finally {
+      connecting.update((l) => l.filter((c) => c.id !== host.id));
     }
   }
 
@@ -214,6 +246,7 @@
     // so no early PTY output (notably the ConPTY cursor query shells block on) is
     // dropped in the gap before a terminal mounts.
     await initTermStream();
+    setClosedHandler(handleClosed); // drive auto-reconnect on dropped shells
     await loadTheme();
     await refreshVault();
     // Auto-connect when this window was opened via "Duplicate in new window".
@@ -249,6 +282,7 @@
         width={sidebarWidth}
         onResizeStart={startResize}
         onConnect={openHost}
+        onCancel={cancelConnect}
         onEdit={openForm}
         onLock={lock}
         onNewWindow={() => api.newWindow().catch((e) => (connectError = String(e)))}
@@ -292,7 +326,7 @@
           </div>
         {/if}
         {#if $sessions.length}
-          <Panes />
+          <Panes onConnectHostSplit={connectHostSplit} />
         {/if}
       </div>
     </main>

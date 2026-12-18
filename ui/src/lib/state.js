@@ -1,5 +1,6 @@
 import { writable, derived, get } from "svelte/store";
 import { api } from "./ipc.js";
+import { getTerm } from "./terminals.js";
 import { leaf, sessionsIn, mapLeaf, prune, setR, insertBeside } from "./layout.js";
 
 export const vaultState = writable({ unlocked: false, current: null, vaults: [] });
@@ -20,6 +21,12 @@ export const broadcast = writable(false);
 export const dragWs = writable(null);
 // A single pane (session id) being dragged within/between workspaces.
 export const dragPane = writable(null);
+// A saved host being dragged from the sidebar (opens as a split on drop).
+export const dragHost = writable(null); // { id, name } | null
+
+// Per-session link status: "connected" | "disconnected" | "reconnecting".
+// Drives the pane's reconnect overlay. Absent means connected/unknown.
+export const linkState = writable({});
 
 // The focused session of the active workspace. Read-only here; change it with
 // focusPane / selectWorkspaceByIndex / cycleWorkspace.
@@ -62,11 +69,29 @@ export function addSession(session) {
   const w = { id: `ws-${++_wid}`, layout: leaf(session.id), focused: session.id };
   workspaces.update((list) => [...list, w]);
   activeWs.set(w.id);
+  linkState.update((m) => ({ ...m, [session.id]: "connected" }));
+}
+
+// Open a new session as a split beside an existing pane (used when a host is
+// dragged from the sidebar onto an open terminal). Falls back to its own tab if
+// the target pane has gone away.
+export function addSessionSplit(session, targetSid, side) {
+  const list = get(workspaces);
+  const tgt = list.find((w) => sessionsIn(w.layout).includes(targetSid));
+  if (!tgt) return addSession(session);
+  sessions.update((s) => [...s, session]);
+  const layout = insertBeside(tgt.layout, targetSid, leaf(session.id), side, ++_nid);
+  workspaces.set(list.map((w) => (w.id === tgt.id ? { ...w, layout, focused: session.id } : w)));
+  activeWs.set(tgt.id);
+  linkState.update((m) => ({ ...m, [session.id]: "connected" }));
 }
 
 // Remove a session: prune it from its workspace, drop the workspace if it
 // empties, and keep a valid active workspace.
 export function removeSession(id) {
+  clearTimeout(reconnectTimers[id]);
+  delete reconnectTimers[id];
+  linkState.update((m) => { const n = { ...m }; delete n[id]; return n; });
   sessions.update((list) => list.filter((s) => s.id !== id));
   workspaces.update((list) => {
     const out = [];
@@ -97,9 +122,69 @@ export function workspaceSessionIds(wsId) {
 // Close a whole workspace tab (all of its sessions).
 export async function closeWorkspace(wsId) {
   for (const sid of workspaceSessionIds(wsId)) {
+    markClosing(sid);
     await api.sshClose(sid).catch(() => {});
     removeSession(sid);
   }
+}
+
+// --- Auto-reconnect -------------------------------------------------------
+// A dropped SSH shell (not closed by the user) reconnects under the same
+// session id after a delay the user sets (localStorage "reconnectSecs", 0 = off).
+const reconnectTimers = {}; // session id -> setTimeout handle
+const closingIds = new Set(); // sessions the user is deliberately closing
+
+// Mark a session as being closed on purpose, so its ssh-closed event does not
+// trigger a reconnect. Call before api.sshClose.
+export function markClosing(id) {
+  closingIds.add(id);
+  clearTimeout(reconnectTimers[id]);
+}
+
+function reconnectSecs() {
+  const n = Number(localStorage.getItem("reconnectSecs"));
+  return Number.isFinite(n) && n >= 0 ? n : 5;
+}
+
+// Called by terminals.js when a shell's stream ends. Decides reconnect vs.
+// intentional close.
+export function handleClosed(id) {
+  if (closingIds.has(id)) {
+    closingIds.delete(id);
+    return;
+  }
+  scheduleReconnect(id);
+}
+
+export function scheduleReconnect(id) {
+  const s = get(sessions).find((x) => x.id === id);
+  linkState.update((m) => ({ ...m, [id]: "disconnected" }));
+  if (!s || !s.hostId) return; // local shells / ad-hoc: no credentials to retry
+  const secs = reconnectSecs();
+  if (secs <= 0) return; // auto-reconnect off; the manual button still works
+  clearTimeout(reconnectTimers[id]);
+  reconnectTimers[id] = setTimeout(() => reconnectNow(id), secs * 1000);
+}
+
+export async function reconnectNow(id) {
+  clearTimeout(reconnectTimers[id]);
+  const s = get(sessions).find((x) => x.id === id);
+  if (!s || !s.hostId) return;
+  linkState.update((m) => ({ ...m, [id]: "reconnecting" }));
+  getTerm(id)?.reset();
+  try {
+    await api.sshReconnect(id, s.hostId);
+    linkState.update((m) => ({ ...m, [id]: "connected" }));
+  } catch (_) {
+    linkState.update((m) => ({ ...m, [id]: "disconnected" }));
+    scheduleReconnect(id); // keep retrying on the same interval
+  }
+}
+
+// Stop trying to reconnect this session (leaves the pane showing disconnected).
+export function cancelReconnect(id) {
+  clearTimeout(reconnectTimers[id]);
+  linkState.update((m) => { const n = { ...m }; delete n[id]; return n; });
 }
 
 // Focus a pane by session id; makes its workspace the active tab.

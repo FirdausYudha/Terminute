@@ -13,6 +13,16 @@
   let importPw = "";
   let msg = "";
 
+  // Auto-reconnect delay (seconds). Stored in localStorage; read by state.js.
+  let reconnectSecs = Number(localStorage.getItem("reconnectSecs"));
+  if (!Number.isFinite(reconnectSecs) || reconnectSecs < 0) reconnectSecs = 5;
+  function saveReconnect() {
+    let n = Math.floor(Number(reconnectSecs));
+    if (!Number.isFinite(n) || n < 0) n = 0;
+    reconnectSecs = n;
+    try { localStorage.setItem("reconnectSecs", String(n)); } catch (_) {}
+  }
+
   async function doExport(withSecrets) {
     msg = "";
     try {
@@ -127,6 +137,7 @@
     <nav>
       <button class:on={tab === "appearance"} onclick={() => (tab = "appearance")}>Appearance</button>
       <button class:on={tab === "background"} onclick={() => (tab = "background")}>Background</button>
+      <button class:on={tab === "connection"} onclick={() => (tab = "connection")}>Connection</button>
       <button class:on={tab === "backup"} onclick={() => (tab = "backup")}>Backup</button>
     </nav>
 
@@ -244,6 +255,14 @@
             <label class="slider grow"><span>Tint strength - {draft.background.tint.strength.toFixed(2)}</span>
               <input type="range" min="0" max="1" step="0.05" bind:value={draft.background.tint.strength} oninput={commit} /></label>
           </div>
+        </section>
+      {/if}
+      {#if tab === "connection"}
+        <section>
+          <h4>Auto-reconnect</h4>
+          <label class="free"><span>Reconnect delay (seconds, 0 = off)</span>
+            <input type="number" min="0" max="600" bind:value={reconnectSecs} onchange={saveReconnect} /></label>
+          <p class="muted">When a connection drops unexpectedly, Terminute waits this long, then reconnects. Set 0 to reconnect only with the button on the pane.</p>
         </section>
       {/if}
       {#if tab === "backup"}

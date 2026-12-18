@@ -1,9 +1,10 @@
 <script>
-  import { hosts, groups, refreshHosts, connecting } from "./state.js";
+  import { hosts, groups, refreshHosts, connecting, dragHost } from "./state.js";
   import { api } from "./ipc.js";
   import Icon from "./Icon.svelte";
 
   export let onConnect;    // (hostMeta) => void
+  export let onCancel;     // (hostId) => void  (cancel an in-flight connect)
   export let onEdit;       // (hostMeta | null) => void  (null = add)
   export let onLock;       // () => void
   export let onNewWindow;  // () => void
@@ -129,12 +130,12 @@
         </div>
         {#if !collapsed.has(group.id)}
           {#each items as h (h.id)}
-            <div class="host" class:busy={isConnecting(h)} onclick={() => onConnect(h)} oncontextmenu={(e) => openMenu(e, h)}>
+            <div class="host" class:busy={isConnecting(h)} draggable="true" ondragstart={() => dragHost.set({ id: h.id, name: h.name })} ondragend={() => dragHost.set(null)} onclick={() => onConnect(h)} oncontextmenu={(e) => openMenu(e, h)}>
               <div class="meta">
                 <div class="name">{h.name}{#if isConnecting(h)}<span class="spin"></span>{/if}</div>
                 <div class="sub">{h.user}@{h.host}:{h.port}</div>
               </div>
-              <button class="row-btn" onclick={(e) => { e.stopPropagation(); onEdit(h); }}>✎</button>
+              {#if isConnecting(h)}<button class="row-btn cancel" title="Cancel connect" onclick={(e) => { e.stopPropagation(); onCancel(h.id); }}>✕</button>{/if}<button class="row-btn" onclick={(e) => { e.stopPropagation(); onEdit(h); }}>✎</button>
               <button class="row-btn" onclick={(e) => { e.stopPropagation(); del(h); }}>🗑</button>
             </div>
           {/each}
@@ -146,12 +147,12 @@
       <div class="group">
         {#if $groups.length}<div class="ghead plain">Ungrouped</div>{/if}
         {#each ungrouped as h (h.id)}
-          <div class="host" class:busy={isConnecting(h)} onclick={() => onConnect(h)} oncontextmenu={(e) => openMenu(e, h)}>
+          <div class="host" class:busy={isConnecting(h)} draggable="true" ondragstart={() => dragHost.set({ id: h.id, name: h.name })} ondragend={() => dragHost.set(null)} onclick={() => onConnect(h)} oncontextmenu={(e) => openMenu(e, h)}>
             <div class="meta">
               <div class="name">{h.name}{#if isConnecting(h)}<span class="spin"></span>{/if}</div>
               <div class="sub">{h.user}@{h.host}:{h.port}</div>
             </div>
-            <button class="row-btn" onclick={(e) => { e.stopPropagation(); onEdit(h); }}>✎</button>
+            {#if isConnecting(h)}<button class="row-btn cancel" title="Cancel connect" onclick={(e) => { e.stopPropagation(); onCancel(h.id); }}>✕</button>{/if}<button class="row-btn" onclick={(e) => { e.stopPropagation(); onEdit(h); }}>✎</button>
             <button class="row-btn" onclick={(e) => { e.stopPropagation(); del(h); }}>🗑</button>
           </div>
         {/each}
@@ -285,7 +286,9 @@
   .host:hover { background: rgba(108, 92, 231, 0.18); }
   .meta { flex: 1; min-width: 0; }
   .name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub { font-size: 11px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Hide user@ip:port by default (shoulder-surf safety); reveal on hover. */
+  .sub { font-size: 11px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
+  .host:hover .sub { display: block; }
   .row-btn {
     background: none;
     border: 0;
@@ -297,6 +300,9 @@
   }
   .host:hover .row-btn { opacity: 0.6; }
   .host:hover .row-btn:hover { opacity: 1; }
+  /* Cancel-connect button stays visible while a connect is in flight. */
+  .row-btn.cancel { opacity: 0.9; }
+  .row-btn.cancel:hover { opacity: 1; color: #ffd7d7; }
   .empty { opacity: 0.5; font-size: 12px; text-align: center; padding: 24px 12px; line-height: 1.6; }
   .host.busy { opacity: 0.7; }
   .spin {

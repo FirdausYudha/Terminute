@@ -14,6 +14,12 @@ import { listen } from "./ipc.js";
 const reg = new Map(); // session id -> xterm instance
 const pending = new Map(); // session id -> Uint8Array[] buffered before its term mounts
 let started = false;
+let onClosed = null; // (sessionId) => void, set by the app to drive reconnect
+
+// Register a callback run when a session's stream closes (for auto-reconnect).
+export function setClosedHandler(fn) {
+  onClosed = fn;
+}
 
 // ponytail: cap buffered chunks per session so a second window (which also
 // receives these events but never registers this session's term) can't grow
@@ -42,6 +48,7 @@ export async function initTermStream() {
   await listen("ssh-closed", (e) => {
     pending.delete(e.payload);
     reg.get(e.payload)?.writeln("\r\n[disconnected]");
+    onClosed?.(e.payload);
   });
 }
 

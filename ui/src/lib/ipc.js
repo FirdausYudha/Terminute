@@ -22,6 +22,7 @@ export const api = {
   groupDelete: (id) => invoke("group_delete", { id }),
 
   sshConnect: (req) => invoke("ssh_connect", { req }),
+  sshReconnect: (sessionId, hostId) => invoke("ssh_reconnect", { sessionId, hostId }),
   sshSend: (sessionId, data) => invoke("ssh_send", { sessionId, data }),
   sshResize: (sessionId, cols, rows) => invoke("ssh_resize", { sessionId, cols, rows }),
   sshClose: (sessionId) => invoke("ssh_close", { sessionId }),

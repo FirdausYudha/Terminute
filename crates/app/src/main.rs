@@ -528,15 +528,8 @@ async fn ssh_connect(
 ) -> Result<String, String> {
     // Resolve connection params from a saved host or from ad-hoc fields.
     let params = if let Some(host_id) = &req.host_id {
-        let guard = state.vault.lock().await;
-        let vs = guard.as_ref().ok_or("vault is locked")?;
-        let host = vs.vault.host(host_id).ok_or("no such host")?;
-        SshParams {
-            host: host.host.clone(),
-            port: host.port,
-            user: host.user.clone(),
-            auth: auth_from_host(host),
-        }
+        let (params, _hostport) = params_for_host(&state, host_id).await?;
+        params
     } else {
         let host = req.host.clone().ok_or("provide host_id or host")?;
         let auth = match (&req.password, &req.key_path) {
@@ -574,6 +567,34 @@ async fn ssh_connect(
         .await
         .insert(session_id.clone(), Sess::Ssh(session));
     Ok(session_id)
+}
+
+/// Re-open a dropped SSH connection under the SAME session id, so the existing
+/// terminal pane keeps streaming without the frontend swapping ids. Used by
+/// auto-reconnect. Only works for saved hosts (needs their stored credentials).
+#[tauri::command]
+async fn ssh_reconnect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    host_id: String,
+) -> Result<(), String> {
+    let (params, hostport) = params_for_host(&state, &host_id).await?;
+    let hk_tx = spawn_hostkey_gate(
+        app.clone(),
+        state.pending_hostkey.clone(),
+        session_id.clone(),
+        hostport,
+    );
+    let conn = connect(params, hk_tx).await.map_err(|e| e.to_string())?;
+    let (session, out) = conn.open_shell().await.map_err(|e| e.to_string())?;
+    spawn_stream(app.clone(), state.sessions.clone(), session_id.clone(), out);
+    state
+        .sessions
+        .lock()
+        .await
+        .insert(session_id.clone(), Sess::Ssh(session));
+    Ok(())
 }
 
 /// Pipe a shell's raw output to the frontend as `ssh-data` events, and on EOF
@@ -1413,6 +1434,7 @@ fn main() {
             group_save,
             group_delete,
             ssh_connect,
+            ssh_reconnect,
             ssh_send,
             ssh_resize,
             ssh_close,

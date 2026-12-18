@@ -7,14 +7,21 @@
     activeWs,
     dragWs,
     dragPane,
+    dragHost,
+    linkState,
     focusPane,
     splitWith,
     movePane,
     movePaneToEdge,
     setRatio,
     removeSession,
+    markClosing,
+    reconnectNow,
+    cancelReconnect,
   } from "./state.js";
   import { computeRects } from "./layout.js";
+
+  export let onConnectHostSplit; // (targetSid, side, host) => void
 
   let boxEl;
   // Active workspace's tree drives which terminals show and where. Every
@@ -27,9 +34,10 @@
   $: focusedSid = ws ? ws.focused : null;
   $: isSplit = !!root && root.t === "split";
 
-  $: if (!$dragWs && !$dragPane) hoverPane = null;
+  $: if (!$dragWs && !$dragPane && !$dragHost) hoverPane = null;
 
   async function closePane(sid) {
+    markClosing(sid);
     await api.sshClose(sid).catch(() => {});
     removeSession(sid);
   }
@@ -89,19 +97,22 @@
   function onDrop(e, sid) {
     e.preventDefault();
     const side = sideFromEvent(e, e.currentTarget);
+    const host = $dragHost;
     const pane = $dragPane;
     const ws = $dragWs;
     dragWs.set(null);
     dragPane.set(null);
+    dragHost.set(null);
     hoverPane = null;
-    if (pane) movePane(sid, side, pane);
+    if (host) onConnectHostSplit?.(sid, side, host);
+    else if (pane) movePane(sid, side, pane);
     else if (ws) splitWith(sid, side, ws);
   }
 
-  // A pane is a valid drop target for a tab drag (from another workspace) or a
-  // pane drag (any pane but itself).
+  // A pane is a valid drop target for a host drag (sidebar), a tab drag (from
+  // another workspace) or a pane drag (any pane but itself).
   $: canDrop = (sid) =>
-    ($dragWs && $dragWs !== $activeWs) || ($dragPane && $dragPane !== sid);
+    !!$dragHost || ($dragWs && $dragWs !== $activeWs) || ($dragPane && $dragPane !== sid);
 
   // Outer edge zones let a dragged pane become a full-side column/row (root
   // split). Only shown while dragging a pane within a multi-pane workspace.
@@ -160,6 +171,19 @@
       {/if}
       <div class="pbody">
         <Terminal sessionId={s.id} active={!!r && s.id === focusedSid} />
+        {#if s.hostId && ($linkState[s.id] === "disconnected" || $linkState[s.id] === "reconnecting")}
+          <div class="disc">
+            {#if $linkState[s.id] === "reconnecting"}
+              <div class="disc-msg">Reconnecting…</div>
+            {:else}
+              <div class="disc-msg">Disconnected</div>
+              <div class="disc-actions">
+                <button onclick={() => reconnectNow(s.id)}>Reconnect now</button>
+                <button class="ghost" onclick={() => cancelReconnect(s.id)}>Stop</button>
+              </div>
+            {/if}
+          </div>
+        {/if}
       </div>
       {#if r && canDrop(s.id)}
         <div
@@ -229,6 +253,19 @@
   }
   .pclose:hover { opacity: 1; background: #3a1e1e; color: #ffd7d7; }
   .pbody { flex: 1; min-height: 0; position: relative; }
+  .disc {
+    position: absolute; inset: 0; z-index: 7;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: rgba(12, 12, 18, 0.55); backdrop-filter: blur(2px);
+  }
+  .disc-msg { font-size: 13px; opacity: 0.9; }
+  .disc-actions { display: flex; gap: 8px; }
+  .disc-actions button {
+    background: var(--accent); border: 0; color: #fff; border-radius: 6px;
+    padding: 6px 12px; font: 12px system-ui; cursor: pointer;
+  }
+  .disc-actions button.ghost { background: var(--field); border: 1px solid var(--border); color: var(--fg); }
+  .disc-actions button:hover { opacity: 0.9; }
   .divider {
     position: absolute;
     z-index: 4;
